@@ -1,0 +1,17 @@
+# Virtual environment and local secrets should never be committed
+.venv/
+.env
+
+# Python bytecode and test/build artifacts clutter the repository
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+
+# Generated vector/search index files can be large and machine-specific,
+# while .gitkeep preserves the empty directory in git
+data/index/*
+!data/index/.gitkeep
+data/pdfs/*.pdf
+.DS_Store
+.vscode/

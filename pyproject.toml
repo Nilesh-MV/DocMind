@@ -1,0 +1,19 @@
+[build-system]
+requires = ["setuptools>=61.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "docmind"
+version = "0.1.0"
+description = "PDF question-answering RAG system with file and page citations"
+requires-python = ">=3.11"
+
+# Tell setuptools that the package lives under src/ rather than the repo root
+# so imports fail cleanly if the package is not installed
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+filterwarnings = [
+  "ignore:builtin type .* has no __module__ attribute:DeprecationWarning",
+]

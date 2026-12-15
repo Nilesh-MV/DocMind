@@ -27,10 +27,13 @@
     "doc": "DMART Annual Report 2026.pdf",
     "page": 9,
     "acceptable_pages": [
-      9
+      9,
+      15,
+      45
     ],
-    "evidence_regex": "added 85 stores",
-    "evidence_snippet": "panding to newer regions. Using this strategy, we added 85 stores in FY 2025-26, thus ending the year with 500 stores, spread across 15 States, 1 Union Ter"
+    "evidence_regex": "(added|adding) 85 (new )?stores",
+    "evidence_snippet": "panding to newer regions. Using this strategy, we added 85 stores in FY 2025-26, thus ending the year with 500 stores, spread across 15 States, 1 Union Ter",
+    "key_revised": "The same fact is also on p15 and p45 in different wording ('added 85 new stores'). The first key only matched p9."
   },
   {
     "id": "Q03",
@@ -244,24 +247,33 @@
     "expected_answer": "S. R. Batliboi & Associates LLP, Chartered Accountants.",
     "answerable": true,
     "doc": "NYKAA Annual Report 2026.pdf",
-    "page": 106,
+    "page": 5,
     "acceptable_pages": [
+      5,
       106,
       133,
+      210,
+      214,
+      216,
       217,
       218,
       220,
       221,
       279,
+      285,
+      286,
+      288,
       289,
       290,
       292,
       294,
       353,
+      363,
       368
     ],
-    "evidence_regex": "S\\. R\\. Batliboi & Associates LLP",
-    "evidence_snippet": "TORS AND THEIR REPORT (i) Statutory Auditors M/s. S. R. Batliboi & Associates LLP, Chartered Accountants (Firm Registration No. 101049W/ E300004), were re-appointed as Sta"
+    "evidence_regex": "S\\.?\\s?R\\.?\\s?Batliboi",
+    "evidence_snippet": "port have been audited by our statutory auditors, S.R. Batliboi & Associates LLP, whose Independent Auditor’s Report forms part of this Annual Report. Re",
+    "key_revised": "The auditor name is also written 'S.R. Batliboi' (no space) on more pages. Pattern widened; still a real miss."
   },
   {
     "id": "Q15",
@@ -270,12 +282,17 @@
     "expected_answer": "Mr. P Ganesh.",
     "answerable": true,
     "doc": "NYKAA Annual Report 2026.pdf",
-    "page": 368,
+    "page": 17,
     "acceptable_pages": [
+      17,
+      18,
+      129,
+      151,
       368
     ],
-    "evidence_regex": "CHIEF FINANCIAL OFFICER Mr\\. P Ganesh",
-    "evidence_snippet": "ta Independent Director (w.e.f. October 01, 2025) CHIEF FINANCIAL OFFICER Mr. P Ganesh COMPANY SECRETARY AND COMPLIANCE OFFICER Mr. Neelabja Chakrabarty (till September 30, 202"
+    "evidence_regex": "(P\\.? Ganesh,? Chief Financial Officer|CHIEF FINANCIAL OFFICER Mr\\. P Ganesh)",
+    "evidence_snippet": "lstered by Fashion turning EBITDA positive in Q4. P. Ganesh Chief Financial Officer ACCELERATING PROFITABLE GROWTH AND STRENGTHENING CAPITAL EFFICIENCY 28 29 Integrated Repo",
+    "key_revised": "The name is also written in 'name then title' order (e.g. p129, p74). The first key only matched 'title then name' on p368."
   },
   {
     "id": "Q16",
@@ -322,10 +339,12 @@
     "page": 9,
     "acceptable_pages": [
       9,
-      72
+      72,
+      116
     ],
-    "evidence_regex": "1,286 Stores",
-    "evidence_snippet": "ncluding Stores in the UAE Operational Excellence 1,286 Stores 289 New Stores Added 17.7 Million+ sq. ft. Retail Area 4 Million+ sq. ft. New Retail Area"
+    "evidence_regex": "1,286 stores",
+    "evidence_snippet": "ncluding Stores in the UAE Operational Excellence 1,286 Stores 289 New Stores Added 17.7 Million+ sq. ft. Retail Area 4 Million+ sq. ft. New Retail Area",
+    "key_revised": "p116 also says 'We ended the year with 1,286 stores across 321 cities' (lowercase 'stores'). The first key was case-sensitive and missed it."
   },
   {
     "id": "Q19",
@@ -393,12 +412,26 @@
     "expected_answer": "Deloitte Haskins & Sells LLP, Chartered Accountants.",
     "answerable": true,
     "doc": "TRENT Annual Report 2026.pdf",
-    "page": 262,
+    "page": 6,
     "acceptable_pages": [
+      6,
+      109,
+      170,
+      171,
+      173,
+      174,
+      175,
+      176,
+      212,
+      213,
+      214,
+      215,
+      216,
       262
     ],
-    "evidence_regex": "Statutory Auditors Deloitte Haskins & Sells LLP",
-    "evidence_snippet": "eb.in.mpms.mufg.com/helpdesk/Service_Request.html Statutory Auditors Deloitte Haskins & Sells LLP Chartered Accountants Secretarial Auditors M/s Parikh and Associates Practising Company S"
+    "evidence_regex": "Deloitte Haskins & Sells LLP",
+    "evidence_snippet": "lidated financial statements have been audited by Deloitte Haskins & Sells LLP, Chartered Accountants. Non-financial information has been reported primarily on a standa",
+    "key_revised": "Deloitte is named as statutory auditor on several pages (p6, p109 and the audit report). The first key only accepted the p262 contact list."
   },
   {
     "id": "Q24",

@@ -1,0 +1,15 @@
+# Evaluation set changelog
+
+## v2 (after error analysis of the first baseline run)
+
+The first baseline used an answer key built from one search pattern per question. Reading what was actually retrieved showed that for 5 questions the answer was also present, in different wording, on other pages. Only the answer key was changed (never DocMind). Each change was checked by reading the PDF text.
+
+- **Q02**: The same fact is also on p15 and p45 in different wording ('added 85 new stores'). The first key only matched p9.
+- **Q14**: The auditor name is also written 'S.R. Batliboi' (no space) on more pages. Pattern widened; still a real miss.
+- **Q15**: The name is also written in 'name then title' order (e.g. p129, p74). The first key only matched 'title then name' on p368.
+- **Q18**: p116 also says 'We ended the year with 1,286 stores across 321 cities' (lowercase 'stores'). The first key was case-sensitive and missed it.
+- **Q23**: Deloitte is named as statutory auditor on several pages (p6, p109 and the audit report). The first key only accepted the p262 contact list.
+
+Questions that stay real misses after the correction: Q08, Q14, Q16, Q18, Q22 (checked against the PDFs).
+
+Rule for future edits: only widen the key when the retrieved text really answers the question, and record the reason here.

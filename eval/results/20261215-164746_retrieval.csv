@@ -1,0 +1,31 @@
+id,type,doc,question,answerable,page_rank,chunk_rank,top1_score,top1_doc,top1_page
+Q01,prose,DMART Annual Report 2026.pdf,How many stores does DMart operate?,True,1,1,0.7165721654891968,DMART Annual Report 2026.pdf,5
+Q02,synonym,DMART Annual Report 2026.pdf,How many new shops did Avenue Supermarts open during 2025-26?,True,1,1,0.6945900917053223,DMART Annual Report 2026.pdf,15
+Q03,numeric,DMART Annual Report 2026.pdf,What was DMart's standalone revenue from operations for FY 2025-26?,True,4,4,0.7152305841445923,DMART Annual Report 2026.pdf,266
+Q04,numeric,DMART Annual Report 2026.pdf,What was the net decrease in cash and cash equivalents in DMart's standalone cash flow statement for FY 2025-26?,True,2,2,0.6714321970939636,DMART Annual Report 2026.pdf,144
+Q05,keyword,DMART Annual Report 2026.pdf,Who are the statutory auditors of Avenue Supermarts Limited?,True,1,1,0.7339937686920166,DMART Annual Report 2026.pdf,51
+Q06,keyword,DMART Annual Report 2026.pdf,On what date and time is DMart's 26th Annual General Meeting scheduled?,True,1,1,0.7427970170974731,DMART Annual Report 2026.pdf,1
+Q07,keyword,DMART Annual Report 2026.pdf,What is the registered office address of Avenue Supermarts Limited?,True,1,1,0.7060928344726562,DMART Annual Report 2026.pdf,87
+Q08,numeric,NYKAA Annual Report 2026.pdf,What was Nykaa's GMV in FY2026?,True,,,0.5512115359306335,NYKAA Annual Report 2026.pdf,30
+Q09,numeric,NYKAA Annual Report 2026.pdf,What was FSN E-Commerce Ventures' consolidated revenue from operations for FY 2025-26?,True,2,2,0.6318272352218628,NYKAA Annual Report 2026.pdf,339
+Q10,prose,NYKAA Annual Report 2026.pdf,"How many physical beauty stores does Nykaa have, and across how many cities?",True,2,2,0.7813774943351746,NYKAA Annual Report 2026.pdf,38
+Q11,prose,NYKAA Annual Report 2026.pdf,Did Nykaa's Board recommend a dividend for FY 2025-26?,True,1,1,0.7302883863449097,NYKAA Annual Report 2026.pdf,103
+Q12,keyword,NYKAA Annual Report 2026.pdf,How many POSH complaints did Nykaa report in FY 2025-26?,True,1,1,0.6935030221939087,NYKAA Annual Report 2026.pdf,185
+Q13,keyword,NYKAA Annual Report 2026.pdf,"Who is the Executive Chairperson, Managing Director and CEO of Nykaa?",True,4,4,0.7649617195129395,NYKAA Annual Report 2026.pdf,129
+Q14,synonym,NYKAA Annual Report 2026.pdf,Which audit firm acts as FSN E-Commerce's statutory auditor?,True,,,0.686966598033905,NYKAA Annual Report 2026.pdf,119
+Q15,keyword,NYKAA Annual Report 2026.pdf,Who is the Chief Financial Officer of Nykaa?,True,1,1,0.7308725714683533,NYKAA Annual Report 2026.pdf,129
+Q16,numeric,TRENT Annual Report 2026.pdf,What was Trent's standalone total income for FY26?,True,8,8,0.635863721370697,TRENT Annual Report 2026.pdf,190
+Q17,numeric,TRENT Annual Report 2026.pdf,What was Trent's standalone profit before tax for FY26?,True,1,1,0.6219556331634521,TRENT Annual Report 2026.pdf,127
+Q18,prose,TRENT Annual Report 2026.pdf,How many stores does Trent operate?,True,8,8,0.6659762263298035,TRENT Annual Report 2026.pdf,16
+Q19,list,TRENT Annual Report 2026.pdf,"How many Board Committees does Trent have, and what are they?",True,1,1,0.629404604434967,TRENT Annual Report 2026.pdf,107
+Q20,keyword,TRENT Annual Report 2026.pdf,What final dividend per share did Trent's Board recommend for FY 2025-26?,True,1,4,0.7136622071266174,TRENT Annual Report 2026.pdf,104
+Q21,keyword,TRENT Annual Report 2026.pdf,Who chairs Trent's Corporate Social Responsibility and Sustainability Committee?,True,3,,0.7846928834915161,TRENT Annual Report 2026.pdf,66
+Q22,keyword,TRENT Annual Report 2026.pdf,How many meetings of the Stakeholders Relationship Committee did Trent hold in FY 2025-26?,True,8,,0.6624875068664551,TRENT Annual Report 2026.pdf,129
+Q23,keyword,TRENT Annual Report 2026.pdf,Who are Trent's statutory auditors?,True,5,5,0.7208852171897888,TRENT Annual Report 2026.pdf,211
+Q24,unanswerable,,What is the CEO's favourite colour?,False,,,0.48534953594207764,DMART Annual Report 2026.pdf,168
+Q25,unanswerable,,Who won the IPL 2026 final?,False,,,0.31018584966659546,TRENT Annual Report 2026.pdf,10
+Q26,unanswerable,,How many Zudio stores does Trent have in Pakistan?,False,,,0.6544076204299927,TRENT Annual Report 2026.pdf,119
+Q27,unanswerable,,What was Flipkart's GMV in FY2026?,False,,,0.39433321356773376,NYKAA Annual Report 2026.pdf,83
+Q28,unanswerable,,What is DMart's carbon emissions reduction target for the year 2070?,False,,,0.5993039608001709,DMART Annual Report 2026.pdf,112
+Q29,unanswerable,,Who is Trent's Chief Marketing Officer?,False,,,0.6103422045707703,TRENT Annual Report 2026.pdf,174
+Q30,unanswerable,,What was the price of Bitcoin on 25 August 2026?,False,,,0.44963520765304565,TRENT Annual Report 2026.pdf,232

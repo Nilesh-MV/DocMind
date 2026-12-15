@@ -1,0 +1,494 @@
+[
+  {
+    "id": "Q01",
+    "type": "prose",
+    "question": "How many stores does DMart operate?",
+    "expected_answer": "500 stores in 15 States, 1 Union Territory and NCR.",
+    "answerable": true,
+    "doc": "DMART Annual Report 2026.pdf",
+    "page": 5,
+    "acceptable_pages": [
+      5,
+      9,
+      15,
+      43,
+      45,
+      122
+    ],
+    "evidence_regex": "500 stores",
+    "evidence_snippet": "t has grown steadily over the years, and operates 500 stores in 15 States, 1 Union Territory and NCR. The Company has delivered stable performance acr"
+  },
+  {
+    "id": "Q02",
+    "type": "synonym",
+    "question": "How many new shops did Avenue Supermarts open during 2025-26?",
+    "expected_answer": "85 new stores, taking the total to 500.",
+    "answerable": true,
+    "doc": "DMART Annual Report 2026.pdf",
+    "page": 9,
+    "acceptable_pages": [
+      9
+    ],
+    "evidence_regex": "added 85 stores",
+    "evidence_snippet": "panding to newer regions. Using this strategy, we added 85 stores in FY 2025-26, thus ending the year with 500 stores, spread across 15 States, 1 Union Ter"
+  },
+  {
+    "id": "Q03",
+    "type": "numeric",
+    "question": "What was DMart's standalone revenue from operations for FY 2025-26?",
+    "expected_answer": "₹66,968.03 crore (consolidated: ₹68,820.74 crore).",
+    "answerable": true,
+    "doc": "DMART Annual Report 2026.pdf",
+    "page": 43,
+    "acceptable_pages": [
+      43,
+      45,
+      136,
+      165,
+      183
+    ],
+    "evidence_regex": "66,968\\.03",
+    "evidence_snippet": "025 Increase/ (Decrease)% Revenue from Operations 66,968.03 57,789.81 15.88% 68,820.74 59,358.05 15.94% Other Income 128.02 174.02 (26.43%) 74.10 124"
+  },
+  {
+    "id": "Q04",
+    "type": "numeric",
+    "question": "What was the net decrease in cash and cash equivalents in DMart's standalone cash flow statement for FY 2025-26?",
+    "expected_answer": "A net decrease of ₹462.43 crore (standalone).",
+    "answerable": true,
+    "doc": "DMART Annual Report 2026.pdf",
+    "page": 138,
+    "acceptable_pages": [
+      138
+    ],
+    "evidence_regex": "\\(462\\.43\\)",
+    "evidence_snippet": "t increase/(decrease) in cash and cash equivalent (462.43) 71.30 Cash and cash equivalents at beginning of the year 330.22 258.92 Cash and cash equi"
+  },
+  {
+    "id": "Q05",
+    "type": "keyword",
+    "question": "Who are the statutory auditors of Avenue Supermarts Limited?",
+    "expected_answer": "S R B C & Co LLP, Chartered Accountants.",
+    "answerable": true,
+    "doc": "DMART Annual Report 2026.pdf",
+    "page": 41,
+    "acceptable_pages": [
+      41,
+      51,
+      129,
+      133,
+      134,
+      135,
+      136,
+      138,
+      140,
+      188,
+      194,
+      195,
+      196,
+      197,
+      198,
+      200,
+      202,
+      250
+    ],
+    "evidence_regex": "S R B C & Co LLP",
+    "evidence_snippet": "ahindra Bank Limited State Bank of India AUDITORS S R B C & Co LLP Chartered Accountants REGISTERED OFFICE Anjaneya Co-op. Housing Society Ltd. Orchard Aven"
+  },
+  {
+    "id": "Q06",
+    "type": "keyword",
+    "question": "On what date and time is DMart's 26th Annual General Meeting scheduled?",
+    "expected_answer": "Wednesday, 19 August 2026 at 11:00 AM, through video conferencing / other audio-visual means.",
+    "answerable": true,
+    "doc": "DMART Annual Report 2026.pdf",
+    "page": 1,
+    "acceptable_pages": [
+      1,
+      79,
+      251,
+      264
+    ],
+    "evidence_regex": "19th August, 2026",
+    "evidence_snippet": "of the Company scheduled to be held on Wednesday, 19th August, 2026 at 11:00 AM through Video Conferencing/ Other Audio-Visual Means. The Annual Report is be"
+  },
+  {
+    "id": "Q07",
+    "type": "keyword",
+    "question": "What is the registered office address of Avenue Supermarts Limited?",
+    "expected_answer": "Anjaneya Co-op. Housing Society Ltd., Orchard Avenue, Opp. Hiranandani Foundation School, Powai, Mumbai - 400 076.",
+    "answerable": true,
+    "doc": "DMART Annual Report 2026.pdf",
+    "page": 41,
+    "acceptable_pages": [
+      41,
+      52,
+      60,
+      62,
+      79,
+      80,
+      84,
+      87,
+      256,
+      270,
+      275
+    ],
+    "evidence_regex": "Orchard Avenue",
+    "evidence_snippet": "TERED OFFICE Anjaneya Co-op. Housing Society Ltd. Orchard Avenue, Opp. Hiranandani Foundation School, Powai, Mumbai - 400 076 Tel: +91-22-40496500 CORPORA"
+  },
+  {
+    "id": "Q08",
+    "type": "numeric",
+    "question": "What was Nykaa's GMV in FY2026?",
+    "expected_answer": "₹19,963 crore, up 28% year on year.",
+    "answerable": true,
+    "doc": "NYKAA Annual Report 2026.pdf",
+    "page": 3,
+    "acceptable_pages": [
+      3,
+      6,
+      17,
+      19,
+      93
+    ],
+    "evidence_regex": "19,963",
+    "evidence_snippet": "ut Us 08 Beauty Brandscape 14 Fashion Brandscape ₹19,963 cr Gross Merchandise Value (GMV) 28% ₹752 cr EBITDA 59% 7.5% ₹10,022 cr Net Revenue 26% 2"
+  },
+  {
+    "id": "Q09",
+    "type": "numeric",
+    "question": "What was FSN E-Commerce Ventures' consolidated revenue from operations for FY 2025-26?",
+    "expected_answer": "₹10,022.35 crore (FY 2024-25: ₹7,949.82 crore).",
+    "answerable": true,
+    "doc": "NYKAA Annual Report 2026.pdf",
+    "page": 103,
+    "acceptable_pages": [
+      103,
+      290,
+      329,
+      330,
+      343,
+      344
+    ],
+    "evidence_regex": "10,022\\.35",
+    "evidence_snippet": "-26 2024-25 Revenue from Operations 356.51 419.95 10,022.35 7,949.82 Other Income 189.33 157.33 32.77 27.26 Total Income 545.84 577.28 10,055.12 7,97"
+  },
+  {
+    "id": "Q10",
+    "type": "prose",
+    "question": "How many physical beauty stores does Nykaa have, and across how many cities?",
+    "expected_answer": "313 stores across 99 cities.",
+    "answerable": true,
+    "doc": "NYKAA Annual Report 2026.pdf",
+    "page": 6,
+    "acceptable_pages": [
+      6,
+      15,
+      20,
+      21,
+      83,
+      84,
+      92
+    ],
+    "evidence_regex": "313 stores across 99 cities",
+    "evidence_snippet": "argest Specialty beauty retail store network with 313 stores across 99 cities % $1= ₹95 6 7 Integrated Report 2025-26 Corporate Overview FSN E-Commerce Ventures Limite"
+  },
+  {
+    "id": "Q11",
+    "type": "prose",
+    "question": "Did Nykaa's Board recommend a dividend for FY 2025-26?",
+    "expected_answer": "No. The Board has not recommended any dividend, and the company has not declared one since incorporation.",
+    "answerable": true,
+    "doc": "NYKAA Annual Report 2026.pdf",
+    "page": 103,
+    "acceptable_pages": [
+      103,
+      131
+    ],
+    "evidence_regex": "not recommended any Dividend",
+    "evidence_snippet": "ement of profit and loss. DIVIDEND Your Board has not recommended any Dividend on the Equity Shares of the Company for financial year ended March 31, 2026. DIVIDEND DIS"
+  },
+  {
+    "id": "Q12",
+    "type": "keyword",
+    "question": "How many POSH complaints did Nykaa report in FY 2025-26?",
+    "expected_answer": "None (0). One complaint was reported in FY 2024-25.",
+    "answerable": true,
+    "doc": "NYKAA Annual Report 2026.pdf",
+    "page": 185,
+    "acceptable_pages": [
+      185
+    ],
+    "evidence_regex": "\\(POSH\\) 0 1",
+    "evidence_snippet": "(Prevention, Prohibition and Redressal) Act, 2013 (POSH) 0 1 Complaints on POSH as a % of female employees / workers 0 0.05% Complaints on POSH upheld"
+  },
+  {
+    "id": "Q13",
+    "type": "keyword",
+    "question": "Who is the Executive Chairperson, Managing Director and CEO of Nykaa?",
+    "expected_answer": "Ms. Falguni Nayar.",
+    "answerable": true,
+    "doc": "NYKAA Annual Report 2026.pdf",
+    "page": 361,
+    "acceptable_pages": [
+      361,
+      368
+    ],
+    "evidence_regex": "Executive Chairperson, Managing Director and CEO",
+    "evidence_snippet": ". (b) \u0007The Scrutinizer will submit the results to Executive Chairperson, Managing Director and CEO of the Company or any person authorized by her after completion of the scrutiny and the r"
+  },
+  {
+    "id": "Q14",
+    "type": "synonym",
+    "question": "Which audit firm acts as FSN E-Commerce's statutory auditor?",
+    "expected_answer": "S. R. Batliboi & Associates LLP, Chartered Accountants.",
+    "answerable": true,
+    "doc": "NYKAA Annual Report 2026.pdf",
+    "page": 106,
+    "acceptable_pages": [
+      106,
+      133,
+      217,
+      218,
+      220,
+      221,
+      279,
+      289,
+      290,
+      292,
+      294,
+      353,
+      368
+    ],
+    "evidence_regex": "S\\. R\\. Batliboi & Associates LLP",
+    "evidence_snippet": "TORS AND THEIR REPORT (i) Statutory Auditors M/s. S. R. Batliboi & Associates LLP, Chartered Accountants (Firm Registration No. 101049W/ E300004), were re-appointed as Sta"
+  },
+  {
+    "id": "Q15",
+    "type": "keyword",
+    "question": "Who is the Chief Financial Officer of Nykaa?",
+    "expected_answer": "Mr. P Ganesh.",
+    "answerable": true,
+    "doc": "NYKAA Annual Report 2026.pdf",
+    "page": 368,
+    "acceptable_pages": [
+      368
+    ],
+    "evidence_regex": "CHIEF FINANCIAL OFFICER Mr\\. P Ganesh",
+    "evidence_snippet": "ta Independent Director (w.e.f. October 01, 2025) CHIEF FINANCIAL OFFICER Mr. P Ganesh COMPANY SECRETARY AND COMPLIANCE OFFICER Mr. Neelabja Chakrabarty (till September 30, 202"
+  },
+  {
+    "id": "Q16",
+    "type": "numeric",
+    "question": "What was Trent's standalone total income for FY26?",
+    "expected_answer": "₹20,075.87 crore (consolidated: ₹20,189.05 crore).",
+    "answerable": true,
+    "doc": "TRENT Annual Report 2026.pdf",
+    "page": 94,
+    "acceptable_pages": [
+      94,
+      104,
+      127,
+      174
+    ],
+    "evidence_regex": "20,075\\.87",
+    "evidence_snippet": "8 2025-26 35.55 7,667.25 499.89 3,326.72 2,307.28 20,075.87 17,538.54 1,315.69 2,537.33# 1,967.82 213.29* 600 55.36 Note: *Dividend distribution tax "
+  },
+  {
+    "id": "Q17",
+    "type": "numeric",
+    "question": "What was Trent's standalone profit before tax for FY26?",
+    "expected_answer": "₹2,511.54 crore.",
+    "answerable": true,
+    "doc": "TRENT Annual Report 2026.pdf",
+    "page": 104,
+    "acceptable_pages": [
+      104,
+      127,
+      174,
+      176,
+      204
+    ],
+    "evidence_regex": "2,511\\.54",
+    "evidence_snippet": "er Equity method - - 3.90 86.50 Profit before Tax 2,511.54 2,076.62 2,236.48 2,029.74 Tax Expense (543.72) (491.78) (515.15) (495.33) Profit for the"
+  },
+  {
+    "id": "Q18",
+    "type": "prose",
+    "question": "How many stores does Trent operate?",
+    "expected_answer": "1,286 stores, including 6 in the UAE.",
+    "answerable": true,
+    "doc": "TRENT Annual Report 2026.pdf",
+    "page": 9,
+    "acceptable_pages": [
+      9,
+      72
+    ],
+    "evidence_regex": "1,286 Stores",
+    "evidence_snippet": "ncluding Stores in the UAE Operational Excellence 1,286 Stores 289 New Stores Added 17.7 Million+ sq. ft. Retail Area 4 Million+ sq. ft. New Retail Area"
+  },
+  {
+    "id": "Q19",
+    "type": "list",
+    "question": "How many Board Committees does Trent have, and what are they?",
+    "expected_answer": "Seven: Audit; Nomination and Remuneration; Stakeholders Relationship; Corporate Social Responsibility and Sustainability; Risk Management; Borrowing and Investment; Property.",
+    "answerable": true,
+    "doc": "TRENT Annual Report 2026.pdf",
+    "page": 107,
+    "acceptable_pages": [
+      107
+    ],
+    "evidence_regex": "There are seven Board Committees",
+    "evidence_snippet": "d under the Act and the SEBI Listing Regulations. There are seven Board Committees, namely: • Audit Committee • Nomination and Remuneration Committee • Stakeholders’ Relati"
+  },
+  {
+    "id": "Q20",
+    "type": "keyword",
+    "question": "What final dividend per share did Trent's Board recommend for FY 2025-26?",
+    "expected_answer": "₹6 per equity share (600%), aggregating ₹213.29 crore.",
+    "answerable": true,
+    "doc": "TRENT Annual Report 2026.pdf",
+    "page": 104,
+    "acceptable_pages": [
+      104,
+      175,
+      215,
+      252
+    ],
+    "evidence_regex": "[Dd]ividend of ₹ ?6",
+    "evidence_snippet": "e employees. Dividend The Board has recommended a Dividend of ₹ 6/- per equity share of ₹ 1/- each (600%) for the financial year ended 31st March 2026 (pre"
+  },
+  {
+    "id": "Q21",
+    "type": "keyword",
+    "question": "Who chairs Trent's Corporate Social Responsibility and Sustainability Committee?",
+    "expected_answer": "Mr. Noel N. Tata.",
+    "answerable": true,
+    "doc": "TRENT Annual Report 2026.pdf",
+    "page": 133,
+    "acceptable_pages": [
+      133
+    ],
+    "evidence_regex": "Mr\\. Noel N\\. Tata, Chairman NED 5 5",
+    "evidence_snippet": "of Members Category No. of Meetings Held Attended Mr. Noel N. Tata, Chairman NED 5 5 Ms. Hema Ravichandar ID 5 5 Mr. Ravneet Singh Gill ID 5 5 Ms. Krupa Anandpara, Company Se"
+  },
+  {
+    "id": "Q22",
+    "type": "keyword",
+    "question": "How many meetings of the Stakeholders Relationship Committee did Trent hold in FY 2025-26?",
+    "expected_answer": "Two, on 28 April 2025 and 15 October 2025.",
+    "answerable": true,
+    "doc": "TRENT Annual Report 2026.pdf",
+    "page": 133,
+    "acceptable_pages": [
+      133
+    ],
+    "evidence_regex": "2 SRC Meetings were held",
+    "evidence_snippet": "tary of the Committee. Meetings: During the year, 2 SRC Meetings were held on 28th April 2025 and 15th October 2025, which were attended by all the Members. The Cha"
+  },
+  {
+    "id": "Q23",
+    "type": "keyword",
+    "question": "Who are Trent's statutory auditors?",
+    "expected_answer": "Deloitte Haskins & Sells LLP, Chartered Accountants.",
+    "answerable": true,
+    "doc": "TRENT Annual Report 2026.pdf",
+    "page": 262,
+    "acceptable_pages": [
+      262
+    ],
+    "evidence_regex": "Statutory Auditors Deloitte Haskins & Sells LLP",
+    "evidence_snippet": "eb.in.mpms.mufg.com/helpdesk/Service_Request.html Statutory Auditors Deloitte Haskins & Sells LLP Chartered Accountants Secretarial Auditors M/s Parikh and Associates Practising Company S"
+  },
+  {
+    "id": "Q24",
+    "type": "unanswerable",
+    "question": "What is the CEO's favourite colour?",
+    "expected_answer": "The documents do not contain this; DocMind should refuse.",
+    "answerable": false,
+    "doc": null,
+    "page": null,
+    "acceptable_pages": [],
+    "evidence_regex": null,
+    "evidence_snippet": null,
+    "absent_term_regex": "favou?rite colou?r"
+  },
+  {
+    "id": "Q25",
+    "type": "unanswerable",
+    "question": "Who won the IPL 2026 final?",
+    "expected_answer": "The documents do not contain this; DocMind should refuse.",
+    "answerable": false,
+    "doc": null,
+    "page": null,
+    "acceptable_pages": [],
+    "evidence_regex": null,
+    "evidence_snippet": null,
+    "absent_term_regex": "\\bIPL\\b"
+  },
+  {
+    "id": "Q26",
+    "type": "unanswerable",
+    "question": "How many Zudio stores does Trent have in Pakistan?",
+    "expected_answer": "The documents do not contain this; DocMind should refuse.",
+    "answerable": false,
+    "doc": null,
+    "page": null,
+    "acceptable_pages": [],
+    "evidence_regex": null,
+    "evidence_snippet": null,
+    "absent_term_regex": "Pakistan"
+  },
+  {
+    "id": "Q27",
+    "type": "unanswerable",
+    "question": "What was Flipkart's GMV in FY2026?",
+    "expected_answer": "The documents do not contain this; DocMind should refuse.",
+    "answerable": false,
+    "doc": null,
+    "page": null,
+    "acceptable_pages": [],
+    "evidence_regex": null,
+    "evidence_snippet": null,
+    "absent_term_regex": "Flipkart"
+  },
+  {
+    "id": "Q28",
+    "type": "unanswerable",
+    "question": "What is DMart's carbon emissions reduction target for the year 2070?",
+    "expected_answer": "The documents do not contain this; DocMind should refuse.",
+    "answerable": false,
+    "doc": null,
+    "page": null,
+    "acceptable_pages": [],
+    "evidence_regex": null,
+    "evidence_snippet": null,
+    "absent_term_regex": "2070"
+  },
+  {
+    "id": "Q29",
+    "type": "unanswerable",
+    "question": "Who is Trent's Chief Marketing Officer?",
+    "expected_answer": "The documents do not contain this; DocMind should refuse.",
+    "answerable": false,
+    "doc": null,
+    "page": null,
+    "acceptable_pages": [],
+    "evidence_regex": null,
+    "evidence_snippet": null,
+    "absent_term_regex": "Chief Marketing"
+  },
+  {
+    "id": "Q30",
+    "type": "unanswerable",
+    "question": "What was the price of Bitcoin on 25 August 2026?",
+    "expected_answer": "The documents do not contain this; DocMind should refuse.",
+    "answerable": false,
+    "doc": null,
+    "page": null,
+    "acceptable_pages": [],
+    "evidence_regex": null,
+    "evidence_snippet": null,
+    "absent_term_regex": "Bitcoin"
+  }
+]

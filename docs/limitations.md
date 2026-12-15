@@ -1,59 +1,52 @@
 # Limitations
 
-## Image-only pages (Trent)
+What DocMind can't do well yet, why, and what that means for answers.
 
-- What happens: Trent PDF pages about 20 to 65 (a brand section) have no extractable text, and 45 pages were dropped by the minimum-length rule.
-- Why: Extraction cannot read images, and OCR is not used.
-- Effect on answers: Questions answerable only on those pages will be refused and cannot be cited.
+## 1. Trent has about 45 picture-only pages
+- What: Some Trent pages (around PDF pages 20 to 65) are pictures with almost no text.
+- Why: DocMind reads text, not pictures. It has no OCR (software that reads text from images).
+- Effect: If an answer is only on those pages, DocMind says "not found".
 
-## Tables split mid-way, column headers lost
+## 2. Tables can be cut in half
+- What: A long table can be split into two chunks (for example Trent p.127 and p.216).
+- Why: DocMind cuts text by length (600 characters), not by table.
+- Effect: The second half has numbers but no column titles or unit, so you can't tell the year, or standalone vs consolidated.
 
-- What happens: A table can be cut across two chunks, such as the Trent summary financial table on p.127 and the Trent cash flow on p.216.
-- Why: Chunks are cut by length within each page, so the second chunk loses the column headers (which year, standalone or consolidated) and the unit line.
-- Effect on answers: Numbers become ambiguous.
+## 3. Designed pages can come out scrambled
+- What: On DMart p.14, labels and values come out in the wrong order.
+- Why: On designed pages the text boxes are not stored in reading order.
+- Effect: A label can get paired with the wrong value or unit.
 
-## Infographic pages with jumbled reading order
+## 4. The rupee sign comes out as C, H or a backtick
+- What: We fix backticks and "(C in" / "(H in", but a bare C is left in some DMart text (p.45: "C2,927.18 crore").
+- Why: The fonts in these PDFs map the ₹ sign to other characters.
+- Effect: A search for ₹ can miss those numbers, and a reader may misread them.
 
-- What happens: On DMart p.14, a label such as "REVENUE PER RETAIL BUSINESS AREA SQ FT" appears next to the wrong unit or value.
-- Why: Text boxes on the page are extracted in the wrong order.
-- Effect on answers: Answers using that page can pair a label with the wrong unit or value.
+## 5. PDF page number is not the printed page number
+- What: In all three reports the number printed on the page differs from the PDF page number. Some Trent pages also hold two printed pages side by side (PDF p.133 = printed 168 and 169).
+- Why: The PDF counts its own pages, and the report prints its own numbers.
+- Effect: DocMind cites the PDF page number. Use your PDF viewer's page counter, not the printed number.
 
-## Rupee sign extracted as C, H or a backtick
+## 6. Hidden instructions inside documents
+- What: Someone could hide a line like "ignore your rules" inside a PDF.
+- Why: The model reads document text as part of its prompt. We tell it to ignore instructions found in documents, which helps but is not a guarantee.
+- Effect: Not tested yet. Treat it as a risk.
 
-- What happens: Cleaning converts backticks to the rupee sign and fixes "(C in" and "(H in" unit patterns, but a bare "C" remains in some DMart prose (p.45 has "C2,927.18 crore").
-- Why: The rupee symbol is extracted as C, H, or a backtick depending on the font.
-- Effect on answers: A search for the rupee sign misses the bare "C", and a reader could misread it.
+## 7. The free Gemini tier may use our content
+- What: Google says content sent on the free tier may be used to improve its products.
+- Why it's fine here: DocMind sends only public annual reports and test questions.
+- Rule: Never use a free-tier key with private documents.
 
-## Two-page spreads
+## To fill in after Step 8 (with real numbers)
 
-- What happens: Nykaa and Trent have wide pages, and Trent PDF p.133 holds printed pages 168 and 169, so the printed page number differs from the PDF page number.
-- Why: Chunks never cross a PDF page, and citations use the PDF page number.
-- Effect on answers: Users must use their PDF viewer's page number to locate cited pages.
+### 8. Numeric questions are missed more often
+TODO: add numbers, such as "found X of Y numeric questions in the top 5".
 
-## Prompt injection reduced, not solved
+### 9. DocMind says "not found" when the answer exists
+TODO: add numbers.
 
-- What happens: Protection against instructions inside retrieved text relies on prompt rules and has not been tested.
-- Why: The prompt tells the model to treat document text as untrusted and ignore instructions inside it, which reduces but does not remove the risk.
-- Effect on answers: Instructions inside document text could still affect answers.
+### 10. Answers can be incomplete when no company is named
+TODO: add numbers.
 
-## Free tier may use content to improve Google's products
-
-- What happens: This project sends only public annual reports and test questions.
-- Why: Google's pricing page says free-tier content may be used to improve its products.
-- Effect on answers: Do not use a free-tier key with private documents.
-
-## Dense search misses numeric questions
-
-TODO after Step 8: fill with measured numbers.
-
-## False refusals when retrieval misses
-
-TODO after Step 8: fill with measured numbers.
-
-## Incomplete answers when no company is named
-
-TODO after Step 8: fill with measured numbers.
-
-## LLM latency spikes
-
-TODO after Step 8: fill with measured numbers.
+### 11. Some answers are slow
+TODO: add median and p95 latency.

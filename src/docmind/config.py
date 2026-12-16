@@ -66,7 +66,7 @@ def company_label(doc: str) -> str:
 # require_llm_model() rather than at import time so offline steps still run.
 LLM_PROVIDER: str = os.getenv("LLM_PROVIDER", "gemini")
 LLM_MODEL: str | None = os.getenv("LLM_MODEL")
-LLM_TIMEOUT_SECONDS: int = int(os.getenv("LLM_TIMEOUT_SECONDS", "30"))
+LLM_TIMEOUT_SECONDS: int = int(os.getenv("LLM_TIMEOUT_SECONDS", "60"))
 LLM_MAX_RETRIES: int = int(os.getenv("LLM_MAX_RETRIES", "3"))
 LLM_API_KEY: str | None = os.getenv("LLM_API_KEY")
 

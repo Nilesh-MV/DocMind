@@ -5,7 +5,7 @@ from pathlib import Path
 
 import pytest
 
-from docmind import config, evaluate
+from docmind import config, evaluate, generate
 
 
 def _sample_questions() -> list[dict]:
@@ -276,3 +276,332 @@ def test_format_miss_analysis_lists_misses_and_sorted_table() -> None:
     table_section = report.split("ALL QUESTIONS SORTED BY TOP-1 SCORE")[1]
     assert table_section.index("Q1") < table_section.index("Q2") < table_section.index("Q3") < table_section.index("Q4")
     assert "Q4        N        0.4500       -" in table_section
+
+
+def test_run_answer_eval_resume_skips_finished_and_reruns_errors(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    questions = _sample_questions()[:3]
+    answers_path = tmp_path / "run_answers.csv"
+
+    # Q1 is already finished with human review fields; Q2 had an error; Q3 was never run.
+    evaluate.save_answers_csv(
+        [
+            {
+                "id": "Q1",
+                "type": "numeric",
+                "question": "What was revenue?",
+                "expected_answer": "100 crore",
+                "answerable": True,
+                "model_answer": "100 crore [1].",
+                "refused": False,
+                "uncited": False,
+                "cited_sources": "A.pdf p.5",
+                "latency_retrieval_ms": 5.0,
+                "latency_llm_ms": 100.0,
+                "latency_total_ms": 105.0,
+                "error": "",
+                "grade": "correct",
+                "notes": "kept note",
+            },
+            {
+                "id": "Q2",
+                "type": "prose",
+                "question": "How many stores?",
+                "expected_answer": "50 stores",
+                "answerable": True,
+                "model_answer": "",
+                "refused": False,
+                "uncited": False,
+                "cited_sources": "",
+                "latency_retrieval_ms": "",
+                "latency_llm_ms": "",
+                "latency_total_ms": "",
+                "error": "429 rate limit",
+                "grade": "",
+                "notes": "",
+            },
+        ],
+        answers_path,
+    )
+
+    called_questions: list[str] = []
+
+    def fake_pipeline(q_text: str) -> dict:
+        called_questions.append(q_text)
+        return {
+            "answer": f"Answer for {q_text} [1].",
+            "refused": False,
+            "uncited": False,
+            "sources": [{"doc": "A.pdf", "page": 8}],
+            "latency_ms": {"retrieval": 10.0, "llm": 190.0, "total": 200.0},
+        }
+
+    resume_rows = evaluate.load_answers_csv(answers_path)
+    rows = evaluate.run_answer_eval(
+        questions,
+        pipeline_fn=fake_pipeline,
+        delay_seconds=0,
+        output_path=answers_path,
+        resume_rows=resume_rows,
+    )
+
+    # Q1 must be skipped; Q2 (prior error) and Q3 (missing) must be executed.
+    assert called_questions == ["How many stores?", "What was profit?"]
+    assert [r["id"] for r in rows] == ["Q1", "Q2", "Q3"]
+
+    reloaded = evaluate.load_answers_csv(answers_path)
+    assert [r["id"] for r in reloaded] == ["Q1", "Q2", "Q3"]
+    assert reloaded[0]["grade"] == "correct"
+    assert reloaded[0]["notes"] == "kept note"
+    assert reloaded[1]["error"] == ""
+    assert reloaded[1]["model_answer"] == "Answer for How many stores? [1]."
+
+    out = capsys.readouterr().out
+    assert "Q2 ..." in out
+    assert "[2/3] Q2 | 0.2 s | refused=no | uncited=no" in out
+    assert "Q1 ..." not in out
+
+
+def test_run_answer_eval_keyboard_interrupt_saves_partial_and_returns(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    questions = _sample_questions()[:3]
+    answers_path = tmp_path / "partial_answers.csv"
+
+    def interrupting_pipeline(q_text: str) -> dict:
+        if q_text == "How many stores?":
+            raise KeyboardInterrupt
+        return {
+            "answer": "100 crore [1].",
+            "refused": False,
+            "uncited": False,
+            "sources": [{"doc": "A.pdf", "page": 5}],
+            "latency_ms": {"retrieval": 10.0, "llm": 100.0, "total": 110.0},
+        }
+
+    rows = evaluate.run_answer_eval(
+        questions,
+        pipeline_fn=interrupting_pipeline,
+        delay_seconds=0,
+        output_path=answers_path,
+    )
+
+    assert len(rows) == 1
+    assert rows[0]["id"] == "Q1"
+
+    saved_rows = evaluate.load_answers_csv(answers_path)
+    assert len(saved_rows) == 1
+    assert saved_rows[0]["id"] == "Q1"
+
+    out = capsys.readouterr().out
+    assert "Q1 ..." in out
+    assert "[1/3] Q1 | 0.1 s | refused=no | uncited=no" in out
+    assert "Interrupted after 1 of 3 questions." in out
+    assert f"Resume with: python -m docmind.evaluate --with-llm --resume {answers_path}" in out
+
+
+def test_daily_quota_stops_immediately_and_saves_full_error(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    monkeypatch.setattr(config, "LLM_MODEL", "gemini-4-hydrogen")
+    questions = _sample_questions()[:3]
+    answers_path = tmp_path / "quota_answers.csv"
+    full_quota_msg = (
+        "Quota exceeded for metric: generate_content_free_tier_requests, "
+        "limit: 20, model: gemini-4-hydrogen, retry in 20h15m23s\n"
+        "Extra line from server details."
+    )
+    calls: list[str] = []
+
+    def quota_pipeline(q_text: str) -> dict:
+        calls.append(q_text)
+        if len(calls) == 2:
+            raise generate.QuotaExceededError(
+                full_quota_msg,
+                metric="generate_content_free_tier_requests",
+                limit=20,
+                model="gemini-4-hydrogen",
+                retry_delay_seconds=20 * 3600 + 15 * 60 + 23,
+                is_daily=True,
+            )
+        return {
+            "answer": "100 crore [1].",
+            "refused": False,
+            "uncited": False,
+            "sources": [{"doc": "A.pdf", "page": 5}],
+            "latency_ms": {"retrieval": 5.0, "llm": 95.0, "total": 100.0},
+        }
+
+    rows = evaluate.run_answer_eval(
+        questions,
+        pipeline_fn=quota_pipeline,
+        delay_seconds=12.0,
+        output_path=answers_path,
+        sleep_fn=lambda _: None,
+    )
+
+    # Stopped immediately on Q2 (Q3 was never called).
+    assert len(calls) == 2
+    assert [r["id"] for r in rows] == ["Q1", "Q2"]
+
+    saved = evaluate.load_answers_csv(answers_path)
+    assert len(saved) == 2
+    assert saved[0]["llm_model"] == "gemini-4-hydrogen"
+    assert saved[1]["error_full"] == full_quota_msg
+
+    out = capsys.readouterr().out
+    assert "model gemini-4-hydrogen, limit 20 per day, retry in about 20h 15m" in out
+    assert f"Resume with: python -m docmind.evaluate --with-llm --resume {answers_path}" in out
+
+
+def test_max_requests_caps_run_and_saves_resume_command(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    monkeypatch.setattr(config, "LLM_MODEL", "gemini-4-hydrogen")
+    questions = _sample_questions()[:4]
+    answers_path = tmp_path / "capped_answers.csv"
+    calls: list[str] = []
+
+    def fake_pipeline(q_text: str) -> dict:
+        calls.append(q_text)
+        return {
+            "answer": "Ok [1].",
+            "refused": False,
+            "uncited": False,
+            "sources": [{"doc": "A.pdf", "page": 5}],
+            "latency_ms": {"retrieval": 5.0, "llm": 45.0, "total": 50.0},
+        }
+
+    rows = evaluate.run_answer_eval(
+        questions,
+        pipeline_fn=fake_pipeline,
+        delay_seconds=12.0,
+        output_path=answers_path,
+        max_requests=2,
+        sleep_fn=lambda _: None,
+    )
+
+    assert len(calls) == 2
+    assert [r["id"] for r in rows] == ["Q1", "Q2"]
+    assert len(evaluate.load_answers_csv(answers_path)) == 2
+    out = capsys.readouterr().out
+    assert "Reached --max-requests=2" in out
+    assert f"--resume {answers_path}" in out
+
+
+def test_resume_refuses_different_llm_model(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    answers_path = tmp_path / "mixed_model_answers.csv"
+    evaluate.save_answers_csv(
+        [
+            {
+                "id": "Q1",
+                "type": "numeric",
+                "question": "What was revenue?",
+                "expected_answer": "100 crore",
+                "answerable": True,
+                "model_answer": "100 crore [1].",
+                "refused": False,
+                "uncited": False,
+                "cited_sources": "A.pdf p.5",
+                "latency_retrieval_ms": 5.0,
+                "latency_llm_ms": 50.0,
+                "latency_total_ms": 55.0,
+                "llm_model": "gemini-3.8-flash",
+                "error": "",
+                "error_full": "",
+                "grade": "",
+                "notes": "",
+            }
+        ],
+        answers_path,
+    )
+
+    with pytest.raises(ValueError, match="Cannot resume"):
+        evaluate.validate_resume_models(
+            evaluate.load_answers_csv(answers_path),
+            "gemini-4-hydrogen",
+        )
+
+    # Also verify CLI main() refuses cleanly with exit code 0 (no exception).
+    monkeypatch.setattr(config, "LLM_API_KEY", "fake-key")
+    monkeypatch.setattr(config, "LLM_MODEL", "gemini-4-hydrogen")
+    monkeypatch.setattr(evaluate.store, "load_index", lambda: (None, [], {}))
+    monkeypatch.setattr(evaluate, "load_questions", lambda: _sample_questions()[:2])
+    monkeypatch.setattr(
+        evaluate,
+        "run_retrieval_eval",
+        lambda qs, k=10: [
+            {
+                "id": q["id"],
+                "type": q["type"],
+                "doc": q.get("doc") or "",
+                "question": q["question"],
+                "answerable": bool(q["answerable"]),
+                "page_rank": 1,
+                "chunk_rank": 1,
+                "top1_score": 0.9,
+                "top1_doc": "A.pdf",
+                "top1_page": 5,
+            }
+            for q in qs
+        ],
+    )
+    monkeypatch.setattr(
+        "sys.argv",
+        ["docmind.evaluate", "--with-llm", "--resume", str(answers_path)],
+    )
+
+    evaluate.main()
+    out = capsys.readouterr().out
+    assert "Cannot resume" in out
+    assert "gemini-3.8-flash" in out
+
+
+def test_per_minute_quota_stops_after_two_consecutive_errors(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    monkeypatch.setattr(config, "LLM_MODEL", "gemini-4-hydrogen")
+    questions = _sample_questions()[:4]
+    answers_path = tmp_path / "per_min_answers.csv"
+    calls: list[str] = []
+
+    def per_min_pipeline(q_text: str) -> dict:
+        calls.append(q_text)
+        if len(calls) in (1, 2):
+            raise generate.QuotaExceededError(
+                "Rate limit exceeded. Retry in 20s.",
+                model="gemini-4-hydrogen",
+                retry_delay_seconds=20.0,
+                is_daily=False,
+            )
+        return {
+            "answer": "Ok [1].",
+            "refused": False,
+            "uncited": False,
+            "sources": [{"doc": "A.pdf", "page": 5}],
+            "latency_ms": {"retrieval": 5.0, "llm": 45.0, "total": 50.0},
+        }
+
+    rows = evaluate.run_answer_eval(
+        questions,
+        pipeline_fn=per_min_pipeline,
+        delay_seconds=12.0,
+        output_path=answers_path,
+        sleep_fn=lambda _: None,
+    )
+
+    assert len(calls) == 2
+    assert [r["id"] for r in rows] == ["Q1", "Q2"]
+    out = capsys.readouterr().out
+    assert "Stopped after 2 consecutive per-minute quota errors." in out

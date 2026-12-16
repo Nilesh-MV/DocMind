@@ -10,7 +10,7 @@ import re
 import time
 from typing import Callable
 
-from docmind import config, pipeline, store
+from docmind import config, generate, pipeline, store
 
 _DEFAULT_QUESTIONS_PATH = config.PROJECT_ROOT / "eval" / "questions.json"
 _DEFAULT_RESULTS_DIR = config.PROJECT_ROOT / "eval" / "results"
@@ -184,61 +184,297 @@ def summarize_retrieval(rows: list[dict]) -> dict:
     }
 
 
+def _is_finished_row(row: dict | None) -> bool:
+    """Return True when an existing answer row succeeded (empty error fields)."""
+    return (
+        row is not None
+        and not str(row.get("error") or "").strip()
+        and not str(row.get("error_full") or "").strip()
+    )
+
+
+def validate_resume_models(resume_rows: list[dict], current_model: str) -> None:
+    """Refuse resuming when any finished row used a different LLM model."""
+    for idx, row in enumerate(resume_rows, start=1):
+        if not _is_finished_row(row):
+            continue
+        row_model = str(row.get("llm_model") or "").strip()
+        if row_model != current_model:
+            row_id = row.get("id") or f"row {idx}"
+            raise ValueError(
+                f"Cannot resume: {row_id} used llm_model={row_model or '(missing)'!r}, "
+                f"but current LLM_MODEL is {current_model!r}. Start a new run instead."
+            )
+
+
+def _format_retry_hm(delay_seconds: float | None) -> str:
+    """Format seconds into 'Hh Mm' for human-readable quota summaries."""
+    if delay_seconds is None:
+        return "unknown"
+    total_minutes = round(delay_seconds / 60.0)
+    hours, minutes = divmod(total_minutes, 60)
+    return f"{hours}h {minutes}m"
+
+
+def _print_final_line(rows: list[dict], model_name: str | None) -> None:
+    """Print one concise end-of-run tally of answered, refused, errors, and model."""
+    valid = [
+        r
+        for r in rows
+        if not str(r.get("error") or "").strip() and not str(r.get("error_full") or "").strip()
+    ]
+    answered = sum(1 for r in valid if not _as_bool(r["refused"]))
+    refused = sum(1 for r in valid if _as_bool(r["refused"]))
+    errors_count = len(rows) - len(valid)
+    print(
+        f"Final: answered={answered}, refused={refused}, errors={errors_count}, "
+        f"model={model_name or 'unknown'}",
+        flush=True,
+    )
+
+
+def load_answers_csv(csv_path: str | Path) -> list[dict]:
+    """Load previously saved answer rows from an _answers.csv file."""
+    path = Path(csv_path)
+    with path.open("r", newline="", encoding="utf-8") as handle:
+        return list(csv.DictReader(handle))
+
+
+def _merge_ordered_rows(
+    questions: list[dict],
+    current_by_id: dict[str, dict],
+    existing_by_id: dict[str, dict],
+) -> list[dict]:
+    """Combine updated rows and prior CSV rows in canonical question order."""
+    ordered: list[dict] = []
+    for q in questions:
+        qid = q["id"]
+        if qid in current_by_id:
+            ordered.append(current_by_id[qid])
+        elif qid in existing_by_id:
+            ordered.append(existing_by_id[qid])
+    return ordered
+
+
+def _build_answer_row(q: dict, res: dict, prior: dict | None = None) -> dict:
+    """Build a single answer-evaluation row dict, preserving any existing review fields."""
+    lat = res["latency_ms"]
+    cited = "; ".join(
+        f"{src['doc']} p.{src['page']}" for src in res.get("sources", [])
+    )
+    return {
+        "id": q["id"],
+        "type": q["type"],
+        "question": q["question"],
+        "expected_answer": q.get("expected_answer", ""),
+        "answerable": bool(q["answerable"]),
+        "model_answer": res["answer"],
+        "refused": bool(res["refused"]),
+        "uncited": bool(res["uncited"]),
+        "cited_sources": cited,
+        "latency_retrieval_ms": lat["retrieval"],
+        "latency_llm_ms": lat["llm"],
+        "latency_total_ms": lat["total"],
+        "llm_model": config.LLM_MODEL or "",
+        "error": "",
+        "error_full": "",
+        "grade": (prior or {}).get("grade", ""),
+        "notes": (prior or {}).get("notes", ""),
+    }
+
+
+def _build_error_row(q: dict, exc: Exception, prior: dict | None = None) -> dict:
+    """Build an error row dict when a single question fails, saving full error text."""
+    full_err = str(exc)
+    short_err = full_err.splitlines()[0] if full_err else type(exc).__name__
+    return {
+        "id": q["id"],
+        "type": q["type"],
+        "question": q["question"],
+        "expected_answer": q.get("expected_answer", ""),
+        "answerable": bool(q["answerable"]),
+        "model_answer": "",
+        "refused": False,
+        "uncited": False,
+        "cited_sources": "",
+        "latency_retrieval_ms": None,
+        "latency_llm_ms": None,
+        "latency_total_ms": None,
+        "llm_model": config.LLM_MODEL or "",
+        "error": short_err,
+        "error_full": full_err,
+        "grade": (prior or {}).get("grade", ""),
+        "notes": (prior or {}).get("notes", ""),
+    }
+
+
+def _flush_progress(
+    ordered: list[dict],
+    out_path: Path | None,
+    on_row: Callable[[dict, list[dict]], None] | None,
+    last_row: dict | None = None,
+) -> None:
+    if out_path is not None:
+        save_answers_csv(ordered, out_path)
+    if on_row is not None and last_row is not None:
+        on_row(last_row, ordered)
+
+
+def _run_answer_loop(
+    questions: list[dict],
+    pipeline_fn: Callable[[str], dict] = pipeline.answer_question,
+    delay_seconds: float = 12.0,
+    on_row: Callable[[dict, list[dict]], None] | None = None,
+    output_path: str | Path | None = None,
+    resume_rows: list[dict] | None = None,
+    max_requests: int | None = None,
+    sleep_fn: Callable[[float], None] = time.sleep,
+) -> tuple[list[dict], bool]:
+    """Run the QA pipeline per question with quota stops, max-requests cap, and Ctrl+C resume."""
+    total = len(questions)
+    existing_by_id: dict[str, dict] = {
+        row["id"]: row for row in (resume_rows or []) if row.get("id")
+    }
+    current_by_id: dict[str, dict] = {}
+    out_path = Path(output_path) if output_path is not None else None
+    target_label = str(out_path) if out_path is not None else "<answers.csv>"
+    requests_made = 0
+    consecutive_per_min = 0
+
+    for idx, q in enumerate(questions, start=1):
+        qid = q["id"]
+        prior = existing_by_id.get(qid)
+        if _is_finished_row(prior):
+            current_by_id[qid] = prior  # Preserve finished row including grade/notes.
+            continue
+
+        if max_requests is not None and requests_made >= max_requests:
+            ordered = _merge_ordered_rows(questions, current_by_id, existing_by_id)
+            _flush_progress(ordered, out_path, on_row)
+            print(
+                f"\nReached --max-requests={max_requests}. "
+                f"Resume with: python -m docmind.evaluate --with-llm --resume {target_label}",
+                flush=True,
+            )
+            _print_final_line(ordered, config.LLM_MODEL)
+            return ordered, True
+
+        try:
+            print(f"{qid} ...", flush=True)
+            requests_made += 1
+            try:
+                res = pipeline_fn(q["question"])
+                row = _build_answer_row(q, res, prior=prior)
+                consecutive_per_min = 0
+                total_s = float(row["latency_total_ms"]) / 1000.0
+                refused_str = "yes" if row["refused"] else "no"
+                uncited_str = "yes" if row["uncited"] else "no"
+                print(
+                    f"[{idx}/{total}] {qid} | {total_s:.1f} s | "
+                    f"refused={refused_str} | uncited={uncited_str}",
+                    flush=True,
+                )
+            except KeyboardInterrupt:
+                raise
+            except generate.QuotaExceededError as exc:
+                row = _build_error_row(q, exc, prior=prior)
+                current_by_id[qid] = row
+                ordered = _merge_ordered_rows(questions, current_by_id, existing_by_id)
+                _flush_progress(ordered, out_path, on_row, last_row=row)
+
+                if exc.is_daily:
+                    model_str = exc.model or config.LLM_MODEL or "unknown"
+                    limit_str = exc.limit if exc.limit is not None else "unknown"
+                    retry_hm = _format_retry_hm(exc.retry_delay_seconds)
+                    print(f"[{idx}/{total}] {qid} | DAILY QUOTA EXCEEDED", flush=True)
+                    print(str(exc), flush=True)
+                    print(
+                        f"Quota summary: model {model_str}, limit {limit_str} per day, "
+                        f"retry in about {retry_hm}",
+                        flush=True,
+                    )
+                    print(
+                        f"Resume with: python -m docmind.evaluate --with-llm --resume {target_label}",
+                        flush=True,
+                    )
+                    _print_final_line(ordered, config.LLM_MODEL)
+                    return ordered, True
+
+                consecutive_per_min += 1
+                print(f"[{idx}/{total}] {qid} | QUOTA ERROR: {row['error'][:120]}", flush=True)
+                if consecutive_per_min >= 2:
+                    print(str(exc), flush=True)
+                    print(
+                        "Stopped after 2 consecutive per-minute quota errors.\n"
+                        f"Resume with: python -m docmind.evaluate --with-llm --resume {target_label}",
+                        flush=True,
+                    )
+                    _print_final_line(ordered, config.LLM_MODEL)
+                    return ordered, True
+            except Exception as exc:
+                # Record non-quota failures per row instead of aborting the batch.
+                consecutive_per_min = 0
+                row = _build_error_row(q, exc, prior=prior)
+                print(f"[{idx}/{total}] {qid} | ERROR: {row['error'][:120]}", flush=True)
+
+            current_by_id[qid] = row
+            ordered = _merge_ordered_rows(questions, current_by_id, existing_by_id)
+            _flush_progress(ordered, out_path, on_row, last_row=row)
+
+            # Sleep inside the KeyboardInterrupt guard so Ctrl+C between calls saves cleanly.
+            has_remaining = any(
+                not _is_finished_row(existing_by_id.get(nq["id"]))
+                for nq in questions[idx:]
+            )
+            if has_remaining and delay_seconds > 0:
+                if max_requests is not None and requests_made >= max_requests:
+                    print(
+                        f"\nReached --max-requests={max_requests}. "
+                        f"Resume with: python -m docmind.evaluate --with-llm --resume {target_label}",
+                        flush=True,
+                    )
+                    _print_final_line(ordered, config.LLM_MODEL)
+                    return ordered, True
+                sleep_fn(delay_seconds)
+        except KeyboardInterrupt:
+            ordered = _merge_ordered_rows(questions, current_by_id, existing_by_id)
+            _flush_progress(ordered, out_path, on_row, last_row=(ordered[-1] if ordered else None))
+
+            done_count = sum(1 for r in ordered if _is_finished_row(r))
+            if out_path is not None:
+                print(f"\nSaved partial answers to: {out_path}", flush=True)
+            print(
+                f"Interrupted after {done_count} of {total} questions.\n"
+                f"Resume with: python -m docmind.evaluate --with-llm --resume {target_label}",
+                flush=True,
+            )
+            _print_final_line(ordered, config.LLM_MODEL)
+            return ordered, True
+
+    return _merge_ordered_rows(questions, current_by_id, existing_by_id), False
+
+
 def run_answer_eval(
     questions: list[dict],
     pipeline_fn: Callable[[str], dict] = pipeline.answer_question,
-    delay_seconds: float = 2.0,
+    delay_seconds: float = 12.0,
     on_row: Callable[[dict, list[dict]], None] | None = None,
+    output_path: str | Path | None = None,
+    resume_rows: list[dict] | None = None,
+    max_requests: int | None = None,
+    sleep_fn: Callable[[float], None] = time.sleep,
 ) -> list[dict]:
-    """Run the full QA pipeline per question, isolating errors and pacing API calls."""
-    rows: list[dict] = []
-    for idx, q in enumerate(questions):
-        try:
-            res = pipeline_fn(q["question"])
-            lat = res["latency_ms"]
-            cited = "; ".join(
-                f"{src['doc']} p.{src['page']}" for src in res.get("sources", [])
-            )
-            row = {
-                "id": q["id"],
-                "type": q["type"],
-                "question": q["question"],
-                "expected_answer": q.get("expected_answer", ""),
-                "answerable": bool(q["answerable"]),
-                "model_answer": res["answer"],
-                "refused": bool(res["refused"]),
-                "uncited": bool(res["uncited"]),
-                "cited_sources": cited,
-                "latency_retrieval_ms": lat["retrieval"],
-                "latency_llm_ms": lat["llm"],
-                "latency_total_ms": lat["total"],
-                "error": "",
-            }
-        except Exception as exc:
-            # Record failures per row instead of aborting the whole evaluation batch.
-            row = {
-                "id": q["id"],
-                "type": q["type"],
-                "question": q["question"],
-                "expected_answer": q.get("expected_answer", ""),
-                "answerable": bool(q["answerable"]),
-                "model_answer": "",
-                "refused": False,
-                "uncited": False,
-                "cited_sources": "",
-                "latency_retrieval_ms": None,
-                "latency_llm_ms": None,
-                "latency_total_ms": None,
-                "error": str(exc),
-            }
-
-        rows.append(row)
-        if on_row is not None:
-            on_row(row, rows)
-
-        if idx < len(questions) - 1 and delay_seconds > 0:
-            time.sleep(delay_seconds)
-
+    """Run the QA pipeline per question with quota safety, progress, and resume support."""
+    rows, _ = _run_answer_loop(
+        questions,
+        pipeline_fn=pipeline_fn,
+        delay_seconds=delay_seconds,
+        on_row=on_row,
+        output_path=output_path,
+        resume_rows=resume_rows,
+        max_requests=max_requests,
+        sleep_fn=sleep_fn,
+    )
     return rows
 
 
@@ -330,7 +566,9 @@ _ANSWER_FIELDS = [
     "latency_retrieval_ms",
     "latency_llm_ms",
     "latency_total_ms",
+    "llm_model",
     "error",
+    "error_full",
     "grade",
     "notes",
 ]
@@ -354,6 +592,7 @@ def save_run(
     answer_summary: dict | None = None,
     results_dir: str | Path = _DEFAULT_RESULTS_DIR,
     timestamp: str | None = None,
+    answers_path: str | Path | None = None,
 ) -> dict[str, Path]:
     """Save retrieval CSV, optional answers CSV, and summary JSON (without secrets)."""
     out_dir = Path(results_dir)
@@ -365,9 +604,11 @@ def save_run(
     saved: dict[str, Path] = {"retrieval_csv": retrieval_path}
 
     if answer_rows is not None:
-        answers_path = out_dir / f"{stamp}_answers.csv"
-        save_answers_csv(answer_rows, answers_path)
-        saved["answers_csv"] = answers_path
+        target_answers = (
+            Path(answers_path) if answers_path is not None else out_dir / f"{stamp}_answers.csv"
+        )
+        save_answers_csv(answer_rows, target_answers)
+        saved["answers_csv"] = target_answers
 
     # Explicitly whitelist safe settings so LLM_API_KEY can never be written to disk.
     summary_payload = {
@@ -611,8 +852,14 @@ def main() -> None:
     parser.add_argument(
         "--delay",
         type=float,
-        default=2.0,
-        help="Seconds to wait between LLM calls (default: 2).",
+        default=12.0,
+        help="Seconds to wait between LLM calls (default: 12).",
+    )
+    parser.add_argument(
+        "--max-requests",
+        type=int,
+        default=None,
+        help="Maximum LLM requests to make in this invocation (default: no limit).",
     )
     parser.add_argument(
         "--score",
@@ -630,6 +877,12 @@ def main() -> None:
         "--show-misses",
         action="store_true",
         help="Print detailed top-5 misses and score-sorted table without saving files.",
+    )
+    parser.add_argument(
+        "--resume",
+        type=str,
+        default=None,
+        help="Path to an existing _answers.csv file to resume.",
     )
     args = parser.parse_args()
 
@@ -656,24 +909,46 @@ def main() -> None:
 
     answer_rows = None
     answer_summary = None
-    if args.with_llm:
+    answers_csv_path: Path | None = None
+    run_llm = args.with_llm or bool(args.resume)
+    if run_llm:
         try:
             config.require_api_key()
-            config.require_llm_model()
+            current_model = config.require_llm_model()
         except RuntimeError as exc:
             print(exc)
             save_run(retrieval_rows, retrieval_summary, timestamp=stamp)
             return
 
-        answers_csv_path = _DEFAULT_RESULTS_DIR / f"{stamp}_answers.csv"
-        # Flush after every question so quota or network failures keep finished rows.
-        answer_rows = run_answer_eval(
+        resume_rows: list[dict] = []
+        if args.resume:
+            answers_csv_path = Path(args.resume)
+            if not answers_csv_path.exists():
+                print(f"Resume file not found: {answers_csv_path}")
+                return
+            resume_rows = load_answers_csv(answers_csv_path)
+            try:
+                validate_resume_models(resume_rows, current_model)
+            except ValueError as exc:
+                print(exc)
+                return
+        else:
+            answers_csv_path = _DEFAULT_RESULTS_DIR / f"{stamp}_answers.csv"
+
+        print(f"\nSaving answers to: {answers_csv_path}", flush=True)
+        answer_rows, interrupted = _run_answer_loop(
             questions,
             delay_seconds=args.delay,
-            on_row=lambda _row, all_rows: save_answers_csv(all_rows, answers_csv_path),
+            output_path=answers_csv_path,
+            resume_rows=resume_rows,
+            max_requests=args.max_requests,
         )
+        if interrupted:
+            return
+
         answer_summary = summarize_answers(answer_rows)
         _print_answer_summary(answer_summary)
+        _print_final_line(answer_rows, current_model)
 
     saved = save_run(
         retrieval_rows,
@@ -681,6 +956,7 @@ def main() -> None:
         answer_rows=answer_rows,
         answer_summary=answer_summary,
         timestamp=stamp,
+        answers_path=answers_csv_path,
     )
     print("\nSaved evaluation artifacts:")
     for key, path in saved.items():

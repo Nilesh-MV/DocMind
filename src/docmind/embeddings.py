@@ -19,9 +19,11 @@ def load_model() -> SentenceTransformer:
     return _model
 
 
-def embedding_text(chunk: dict) -> str:
+def embedding_text(chunk: dict, use_prefix: bool | None = None) -> str:
     """Build the string to embed without mutating the chunk's stored text."""
-    if config.USE_COMPANY_PREFIX:
+    # None defers to config so experiments can override prefixing without mutating config.
+    should_prefix = config.USE_COMPANY_PREFIX if use_prefix is None else use_prefix
+    if should_prefix:
         label = config.company_label(chunk["doc"])
         return f"Company: {label}\n{chunk['text']}"
     return chunk["text"]

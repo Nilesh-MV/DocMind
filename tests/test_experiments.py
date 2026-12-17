@@ -1,0 +1,179 @@
+"""Offline unit tests for in-memory retrieval experiments and parameterized helpers."""
+
+import csv
+import json
+from pathlib import Path
+
+import numpy as np
+import pytest
+
+from docmind import config, embeddings, experiments, store
+
+
+def test_embedding_text_and_build_index_defaults_and_overrides(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    chunk = {
+        "doc": "DMART Annual Report 2026.pdf",
+        "page": 5,
+        "chunk_id": "DMART::p5::c0",
+        "text": "Operated 500 stores across India.",
+    }
+
+    monkeypatch.setattr(config, "USE_COMPANY_PREFIX", True)
+    assert embeddings.embedding_text(chunk) == (
+        "Company: DMart (Avenue Supermarts)\nOperated 500 stores across India."
+    )
+    assert embeddings.embedding_text(chunk, use_prefix=False) == "Operated 500 stores across India."
+    assert config.USE_COMPANY_PREFIX is True
+
+    captured: list[list[str]] = []
+
+    def fake_embed_texts(texts: list[str]) -> np.ndarray:
+        captured.append(texts)
+        return np.array([[1.0, 0.0, 0.0, 0.0]], dtype=np.float32)
+
+    monkeypatch.setattr(store, "embed_texts", fake_embed_texts)
+
+    idx_default = store.build_index([chunk])
+    idx_no_prefix = store.build_index([chunk], use_prefix=False)
+
+    assert captured[0] == [
+        "Company: DMart (Avenue Supermarts)\nOperated 500 stores across India."
+    ]
+    assert captured[1] == ["Operated 500 stores across India."]
+    assert config.USE_COMPANY_PREFIX is True
+
+    results = store.search_in_memory(
+        idx_default,
+        [chunk],
+        "stores",
+        k=3,
+        embed_fn=lambda _: np.array([[1.0, 0.0, 0.0, 0.0]], dtype=np.float32),
+    )
+    assert len(results) == 1
+    assert results[0]["chunk_id"] == "DMART::p5::c0"
+    assert idx_no_prefix.ntotal == 1
+
+
+def test_compute_flips_reports_gained_and_lost_ids() -> None:
+    baseline = {
+        "per_question_ranks": [
+            {"id": "Q1", "page_rank": 1, "chunk_rank": 1},   # hit -> stays hit
+            {"id": "Q2", "page_rank": 7, "chunk_rank": 7},   # miss -> gained
+            {"id": "Q3", "page_rank": 3, "chunk_rank": 3},   # hit -> lost
+            {"id": "Q4", "page_rank": None, "chunk_rank": None},  # miss -> stays miss
+        ]
+    }
+    experiment = {
+        "per_question_ranks": [
+            {"id": "Q1", "page_rank": 2, "chunk_rank": 2},
+            {"id": "Q2", "page_rank": 4, "chunk_rank": 4},
+            {"id": "Q3", "page_rank": 6, "chunk_rank": 6},
+            {"id": "Q4", "page_rank": None, "chunk_rank": None},
+        ]
+    }
+
+    gained, lost = experiments.compute_flips(baseline, experiment, cutoff=5)
+    assert gained == ["Q2"]
+    assert lost == ["Q3"]
+
+
+def test_run_experiment_and_save_results_do_not_touch_data_index(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(config, "LLM_API_KEY", "secret-key-never-written")
+    index_dir_before = sorted(p.name for p in config.INDEX_DIR.iterdir())
+    index_mtimes_before = {
+        p.name: p.stat().st_mtime_ns for p in config.INDEX_DIR.iterdir()
+    }
+
+    pages = [
+        {
+            "doc": "DMART Annual Report 2026.pdf",
+            "page": 5,
+            "text": "DMart operated 500 stores across 15 states and NCR during FY26.",
+        },
+        {
+            "doc": "TRENT Annual Report 2026.pdf",
+            "page": 127,
+            "text": "Trent reported standalone total income of 20,075.87 crore.",
+        },
+    ]
+    questions = [
+        {
+            "id": "Q1",
+            "type": "prose",
+            "question": "How many stores does DMart operate?",
+            "answerable": True,
+            "doc": "DMART Annual Report 2026.pdf",
+            "acceptable_pages": [5],
+            "evidence_regex": r"500 stores",
+        },
+        {
+            "id": "Q2",
+            "type": "numeric",
+            "question": "What was Trent's total income?",
+            "answerable": True,
+            "doc": "TRENT Annual Report 2026.pdf",
+            "acceptable_pages": [127],
+            "evidence_regex": r"20,075\.87",
+        },
+    ]
+
+    def fake_build(chunks: list[dict], use_prefix: bool | None = None) -> dict:
+        return {"chunks": chunks, "use_prefix": use_prefix}
+
+    def fake_search(index: dict, chunks: list[dict], query: str, k: int = 10) -> list[dict]:
+        # Match DMart first for Q1, miss for Q2 when prefix is False.
+        if "DMart" in query:
+            return [{**chunks[0], "score": 0.9, "rank": 1}]
+        if index["use_prefix"]:
+            return [{**chunks[1], "score": 0.85, "rank": 1}]
+        return [{**chunks[0], "score": 0.5, "rank": 1}]
+
+    res1 = experiments.run_experiment(
+        "baseline",
+        chunk_size=600,
+        overlap=100,
+        use_prefix=True,
+        cleaned_pages=pages,
+        questions=questions,
+        build_index_fn=fake_build,
+        search_fn=fake_search,
+    )
+    res2 = experiments.run_experiment(
+        "prefix_off",
+        chunk_size=600,
+        overlap=100,
+        use_prefix=False,
+        cleaned_pages=pages,
+        questions=questions,
+        build_index_fn=fake_build,
+        search_fn=fake_search,
+    )
+
+    csv_path, ranks_1 = experiments.save_experiment_results(
+        res1, results_dir=tmp_path, timestamp="20261217-160000"
+    )
+    _, ranks_2 = experiments.save_experiment_results(
+        res2, results_dir=tmp_path, timestamp="20261217-160000"
+    )
+
+    # Header appears exactly once and there are two experiment rows.
+    with csv_path.open("r", newline="", encoding="utf-8") as handle:
+        all_rows = list(csv.reader(handle))
+    assert len(all_rows) == 3
+    assert all_rows[0][1] == "name"
+    assert [all_rows[1][1], all_rows[2][1]] == ["baseline", "prefix_off"]
+
+    ranks_text = ranks_1.read_text(encoding="utf-8") + ranks_2.read_text(encoding="utf-8")
+    assert "secret-key-never-written" not in ranks_text
+    assert json.loads(ranks_1.read_text(encoding="utf-8"))["name"] == "baseline"
+
+    # Verify nothing under data/index/ was added, deleted, or modified.
+    assert sorted(p.name for p in config.INDEX_DIR.iterdir()) == index_dir_before
+    assert {
+        p.name: p.stat().st_mtime_ns for p in config.INDEX_DIR.iterdir()
+    } == index_mtimes_before

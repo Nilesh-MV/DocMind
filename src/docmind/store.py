@@ -2,12 +2,18 @@
 
 from datetime import datetime, timezone
 import json
+import os
 from pathlib import Path
 import time
 from typing import Callable
 
+# Prevent macOS OpenMP abort/segfault when both torch and faiss-cpu bundle libomp.
+os.environ.setdefault("KMP_DUPLICATE_LIB_OK", "TRUE")
+
 import faiss
 import numpy as np
+
+faiss.omp_set_num_threads(1)
 
 from docmind import config
 from docmind.chunking import chunk_pages
@@ -15,12 +21,15 @@ from docmind.embeddings import embed_query, embed_texts, embedding_text, load_mo
 from docmind.ingest import clean_pages, load_all_pdfs
 
 
-def build_index(chunks: list[dict]) -> faiss.IndexFlatIP:
+def build_index(
+    chunks: list[dict],
+    use_prefix: bool | None = None,
+) -> faiss.IndexFlatIP:
     """Embed chunks and build an exact inner-product FAISS index."""
     if not chunks:
         raise ValueError("Cannot build a FAISS index from an empty chunk list.")
 
-    texts = [embedding_text(chunk) for chunk in chunks]
+    texts = [embedding_text(chunk, use_prefix=use_prefix) for chunk in chunks]
     vectors = embed_texts(texts)
 
     # IndexFlatIP gives exact cosine similarity when vectors are L2-normalized,
@@ -103,18 +112,15 @@ def load_index(
     return index, chunks, meta
 
 
-def search(
+def search_in_memory(
+    index: faiss.Index,
+    chunks: list[dict],
     query: str,
     k: int = config.TOP_K,
-    index_dir: str | Path | None = None,
     embed_fn: Callable[[str], np.ndarray] = embed_query,
 ) -> list[dict]:
-    """Return the top-k matching chunks with similarity scores and 1-based ranks."""
-    if k <= 0:
-        return []
-
-    index, chunks, _ = load_index(index_dir)
-    if index.ntotal == 0:
+    """Search an in-memory FAISS index without reading or writing any files."""
+    if k <= 0 or index.ntotal == 0:
         return []
 
     query_vec = np.asarray(embed_fn(query), dtype=np.float32)
@@ -138,6 +144,20 @@ def search(
         )
 
     return results
+
+
+def search(
+    query: str,
+    k: int = config.TOP_K,
+    index_dir: str | Path | None = None,
+    embed_fn: Callable[[str], np.ndarray] = embed_query,
+) -> list[dict]:
+    """Return the top-k matching chunks with similarity scores and 1-based ranks."""
+    if k <= 0:
+        return []
+
+    index, chunks, _ = load_index(index_dir)
+    return search_in_memory(index, chunks, query, k=k, embed_fn=embed_fn)
 
 
 if __name__ == "__main__":

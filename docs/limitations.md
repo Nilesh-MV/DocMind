@@ -37,16 +37,38 @@ What DocMind can't do well yet, why, and what that means for answers.
 - Why it's fine here: DocMind sends only public annual reports and test questions.
 - Rule: Never use a free-tier key with private documents.
 
-## To fill in after Step 8 (with real numbers)
+## Measured results (baseline run: 30 questions, model gemini-3.1-flash-lite)
 
-### 8. Numeric questions are missed more often
-TODO: add numbers, such as "found X of Y numeric questions in the top 5".
+Source: eval/results/20261216-174919 (answers graded by hand against the PDFs).
 
-### 9. DocMind says "not found" when the answer exists
-TODO: add numbers.
+### 8. Numbers are the weak spot
+- What: Of 6 numeric questions DocMind got 2 right, 1 partly right (right number, no unit) and 3 wrong. The other answerable questions did much better: 14 of 17 correct.
+- Why: Tables put many similar numbers side by side. The chunk that comes back often has the wrong row, or lacks the column title and unit.
+- Effect: Always check a number against the cited page. This is only 6 questions, so it is a pattern, not proof.
 
-### 10. Answers can be incomplete when no company is named
-TODO: add numbers.
+### 9. "Not found" when the answer exists
+- What: 3 of 23 answerable questions were refused (13.0%): Q03, Q14, Q22.
+- Why: For Q14 and Q22 the search missed the right page ("audit firm" matched "Audit Committee"; the answer chunk used the short form "SRC"). For Q03 the right chunk was found but the model refused anyway. I have not found out why.
+- Effect: Safe but annoying, because the user is told to look elsewhere. All 7 unanswerable questions were refused correctly.
 
-### 11. Some answers are slow
-TODO: add median and p95 latency.
+### 10. Wrong answers that look right
+- What: Q08 asked for Nykaa's total GMV (Rs 19,963 cr). DocMind said Rs 4,954 cr, which is only the Fashion segment (p.88). Q16 asked for Trent's total income (Rs 20,075.87 cr). It said Rs 19,701.41 cr, which is revenue from operations, before other income.
+- Why: Search missed the right page. The chunk it found held a real number for a neighbouring item, and the model used it without checking the label.
+- Effect: These answers carry a citation, so they look trustworthy. They are worse than a refusal.
+
+### 11. Questions that name no company
+- What: With three companies indexed, a question without a company name can match any of them. The committees question returned Trent's committees only. It said Nykaa's names were not in the context and never mentioned DMart, although all three reports list their committees.
+- Why: Search ranks pages from all three reports together, so one company's pages can crowd out the others.
+- Effect: The answer is correct but incomplete.
+- TODO:
+What is the total income for FY26?
+    ['TRENT p.105', 'TRENT p.126', 'TRENT p.106', 'TRENT p.112', 'TRENT p.105']
+Who is the Chief Financial Officer?
+    ['DMART p.73', 'DMART p.85', 'NYKAA p.134', 'DMART p.59', 'DMART p.168']
+What committees does the board have?
+    ['TRENT p.107', 'NYKAA p.119', 'TRENT p.67', 'TRENT p.129', 'TRENT p.130']
+
+### 12. Some answers are slow
+- What: LLM time: median 3.2 s, p95 13.0 s. Search time: median 84 ms, p95 204 ms. The slowest answer, Q28 (a refusal), took 24.4 s.
+- Why: Waiting for the LLM is almost all of the time. I have not worked out why a few calls take much longer.
+- Effect: Usually about 3 seconds, but roughly 1 answer in 20 takes more than 13 seconds.

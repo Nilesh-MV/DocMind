@@ -13,3 +13,9 @@ The first baseline used an answer key built from one search pattern per question
 Questions that stay real misses after the correction: Q08, Q14, Q16, Q18, Q22 (checked against the PDFs).
 
 Rule for future edits: only widen the key when the retrieved text really answers the question, and record the reason here.
+
+## v3 (after grading the first LLM run)
+
+- **Q11**: the expected answer contained a claim that is not in the PDF ('has not declared one since incorporation'). It was removed. Page 103 only says the Board has not recommended any dividend for the year. The evidence pages did not change, so retrieval numbers are unaffected, and the grade for Q11 is unchanged.
+
+Rule: every detail in an expected answer must be found in the PDF text before it is kept.

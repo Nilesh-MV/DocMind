@@ -200,7 +200,7 @@
     "id": "Q11",
     "type": "prose",
     "question": "Did Nykaa's Board recommend a dividend for FY 2025-26?",
-    "expected_answer": "No. The Board has not recommended any dividend, and the company has not declared one since incorporation.",
+    "expected_answer": "No. The Board has not recommended any dividend on the equity shares for the financial year ended 31 March 2026.",
     "answerable": true,
     "doc": "NYKAA Annual Report 2026.pdf",
     "page": 103,
@@ -209,7 +209,8 @@
       131
     ],
     "evidence_regex": "not recommended any Dividend",
-    "evidence_snippet": "ement of profit and loss. DIVIDEND Your Board has not recommended any Dividend on the Equity Shares of the Company for financial year ended March 31, 2026. DIVIDEND DIS"
+    "evidence_snippet": "ement of profit and loss. DIVIDEND Your Board has not recommended any Dividend on the Equity Shares of the Company for financial year ended March 31, 2026. DIVIDEND DIS",
+    "key_revised": "Expected answer had an unsupported extra claim ('has not declared one since incorporation') that is not in the PDF. Removed. Evidence pages unchanged."
   },
   {
     "id": "Q12",

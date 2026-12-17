@@ -1,0 +1,31 @@
+id,grade,notes
+Q03,wrong,false refusal: right chunk retrieved but model refused
+Q08,wrong,gave Fashion GMV 4954 cr instead of total 19963 cr
+Q14,wrong,false refusal: retrieval miss (audit firm matched audit committee)
+Q16,wrong,gave Revenue from Operations 19701.41 instead of Total Income 20075.87
+Q18,partial,1280 national + 6 international is right but total 1286 never stated and 23 other stores omitted
+Q22,wrong,false refusal: retrieval miss (answer chunk says SRC)
+Q23,correct,Deloitte Haskins and Sells LLP; registration number is in the PDF (p109)
+Q24,correct,correct refusal
+Q25,correct,correct refusal
+Q26,correct,correct refusal
+Q27,correct,correct refusal
+Q28,correct,correct refusal
+Q29,correct,correct refusal
+Q30,correct,correct refusal
+Q01,correct,500 stores matches (p5 p15)
+Q02,correct,85 new stores matches (p15)
+Q04,correct,462.43 crore decrease is right but wording is awkward
+Q05,correct,auditor and registration number are on p51
+Q06,correct,19 August 2026 11 AM matches (p1)
+Q07,correct,address matches p87 (CHS is the PDFs own spelling)
+Q09,correct,10022.35 crore matches (cites segment table p343)
+Q10,correct,313 stores 99 cities matches (p21 p38 p84)
+Q11,correct,no dividend recommended matches (p103)
+Q12,correct,0 POSH complaints matches (p185)
+Q13,correct,Falguni Nayar matches
+Q15,correct,P Ganesh matches (p129)
+Q17,partial,2511.54 is right but the unit crore is missing
+Q19,correct,seven committees and all names match (p107)
+Q20,correct,6 rupees per share matches (p175)
+Q21,correct,Noel N Tata matches (CSR committee table on p110)

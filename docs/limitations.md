@@ -43,7 +43,7 @@ Source: eval/results/20261216-174919 (answers graded by hand against the PDFs).
 
 ### 8. Numbers are the weak spot
 - What: Of 6 numeric questions DocMind got 2 right, 1 partly right (right number, no unit) and 3 wrong. The other answerable questions did much better: 14 of 17 correct.
-- Why: Tables put many similar numbers side by side. The chunk that comes back often has the wrong row, or lacks the column title and unit.
+- Why: Tables put many similar numbers side by side. In Q08 and Q16 the chunk that came back held a neighbouring number, and in Q17 the answer left out the unit.
 - Effect: Always check a number against the cited page. This is only 6 questions, so it is a pattern, not proof.
 
 ### 9. "Not found" when the answer exists
@@ -57,18 +57,12 @@ Source: eval/results/20261216-174919 (answers graded by hand against the PDFs).
 - Effect: These answers carry a citation, so they look trustworthy. They are worse than a refusal.
 
 ### 11. Questions that name no company
-- What: With three companies indexed, a question without a company name can match any of them. The committees question returned Trent's committees only. It said Nykaa's names were not in the context and never mentioned DMart, although all three reports list their committees.
+- What: With three companies indexed, a question without a company name can match any of them. In a search-only test of 3 such questions, the top 5 results never covered all three companies. The total-income question returned only Trent pages. The CFO question returned DMart (4 pages) and Nykaa (1). The committees question returned Trent (4) and Nykaa (1). The earlier committees answer listed only Trent's committees and never mentioned DMart.
 - Why: Search ranks pages from all three reports together, so one company's pages can crowd out the others.
-- Effect: The answer is correct but incomplete.
-- TODO:
-What is the total income for FY26?
-    ['TRENT p.105', 'TRENT p.126', 'TRENT p.106', 'TRENT p.112', 'TRENT p.105']
-Who is the Chief Financial Officer?
-    ['DMART p.73', 'DMART p.85', 'NYKAA p.134', 'DMART p.59', 'DMART p.168']
-What committees does the board have?
-    ['TRENT p.107', 'NYKAA p.119', 'TRENT p.67', 'TRENT p.129', 'TRENT p.130']
+- Effect: The answer can be correct but incomplete, or can look general when it covers only one company. A user might read a Trent figure as "the" total income.
+- Idea to try later: when no company is named, take the best results from each company, or ask which company is meant.
 
 ### 12. Some answers are slow
 - What: LLM time: median 3.2 s, p95 13.0 s. Search time: median 84 ms, p95 204 ms. The slowest answer, Q28 (a refusal), took 24.4 s.
 - Why: Waiting for the LLM is almost all of the time. I have not worked out why a few calls take much longer.
-- Effect: Usually about 3 seconds, but roughly 1 answer in 20 takes more than 13 seconds.
+- Effect: Usually about 3 seconds. Two of the 30 answers took more than 13 seconds: Q12 (15.2 s) and Q28 (24.4 s).

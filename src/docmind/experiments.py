@@ -9,7 +9,7 @@ import subprocess
 import time
 from typing import Callable
 
-from docmind import chunking, config, embeddings, evaluate, ingest, store
+from docmind import chunking, config, embeddings, evaluate, ingest, retrieval, store
 
 _DEFAULT_RESULTS_DIR = config.PROJECT_ROOT / "eval" / "results"
 _DEFAULT_QUESTIONS_PATH = config.PROJECT_ROOT / "eval" / "questions.json"
@@ -21,6 +21,8 @@ EXPERIMENTS: list[dict] = [
     {"name": "overlap_200", "chunk_size": 600, "overlap": 200, "use_prefix": True},
     {"name": "chunk_400", "chunk_size": 400, "overlap": 100, "use_prefix": True},
     {"name": "chunk_900", "chunk_size": 900, "overlap": 100, "use_prefix": True},
+    {"name": "bm25_only", "chunk_size": 600, "overlap": 100, "use_prefix": True},
+    {"name": "hybrid", "chunk_size": 600, "overlap": 100, "use_prefix": True},
 ]
 
 _CSV_FIELDS = [
@@ -70,7 +72,7 @@ def run_experiment(
     build_index_fn: Callable[..., object] = store.build_index,
     search_fn: Callable[..., list[dict]] = store.search_in_memory,
 ) -> dict:
-    """Chunk, build an in-memory index, and evaluate retrieval without touching disk."""
+    """Chunk, build in-memory index(es), and evaluate retrieval without touching disk."""
     pages = (
         cleaned_pages
         if cleaned_pages is not None
@@ -83,12 +85,25 @@ def run_experiment(
     chunks = chunking.chunk_pages(pages, chunk_size=chunk_size, chunk_overlap=overlap)
 
     t0 = time.perf_counter()
-    index = build_index_fn(chunks, use_prefix=use_prefix)
-    seconds = time.perf_counter() - t0
+    if name == "bm25_only" and build_index_fn is store.build_index and search_fn is store.search_in_memory:
+        bm25 = retrieval.build_bm25(chunks, use_prefix=use_prefix)
+        seconds = time.perf_counter() - t0
+        eval_search = lambda q, k=10: retrieval.bm25_search_in_memory(bm25, chunks, q, k=k)
+    elif name == "hybrid" and build_index_fn is store.build_index and search_fn is store.search_in_memory:
+        index = store.build_index(chunks, use_prefix=use_prefix)
+        bm25 = retrieval.build_bm25(chunks, use_prefix=use_prefix)
+        seconds = time.perf_counter() - t0
+        eval_search = lambda q, k=10: retrieval.hybrid_search_in_memory(
+            index, chunks, bm25, q, k=k
+        )
+    else:
+        index = build_index_fn(chunks, use_prefix=use_prefix)
+        seconds = time.perf_counter() - t0
+        eval_search = lambda q, k=10: search_fn(index, chunks, q, k=k)
 
     rows = evaluate.run_retrieval_eval(
         eval_questions,
-        search_fn=lambda q, k=10: search_fn(index, chunks, q, k=k),
+        search_fn=eval_search,
         k=10,
     )
     summary = evaluate.summarize_retrieval(rows)
@@ -128,22 +143,26 @@ def run_experiment(
     }
 
 
+def _get_ranks(result: dict) -> list[dict]:
+    """Read per-question rank rows from either an in-memory result or a saved JSON dict."""
+    return result.get("per_question_ranks") or result.get("ranks") or []
+
+
 def compute_flips(
     baseline_result: dict,
     exp_result: dict,
     cutoff: int = 5,
+    field: str = "page_rank",
 ) -> tuple[list[str], list[str]]:
-    """Return (gained_ids, lost_ids) comparing top-k page hits against the baseline."""
-    base_ranks = {
-        r["id"]: r["page_rank"] for r in baseline_result["per_question_ranks"]
-    }
+    """Return (gained_ids, lost_ids) comparing top-k hits on `field` against baseline."""
+    base_ranks = {r["id"]: r.get(field) for r in _get_ranks(baseline_result)}
     gained: list[str] = []
     lost: list[str] = []
 
-    for item in exp_result["per_question_ranks"]:
+    for item in _get_ranks(exp_result):
         qid = item["id"]
         b_rank = base_ranks.get(qid)
-        e_rank = item["page_rank"]
+        e_rank = item.get(field)
         b_hit = b_rank is not None and b_rank <= cutoff
         e_hit = e_rank is not None and e_rank <= cutoff
         if not b_hit and e_hit:
@@ -152,6 +171,93 @@ def compute_flips(
             lost.append(qid)
 
     return gained, lost
+
+
+def _right_page_wrong_passage(ranks: list[dict], cutoff: int = 5) -> list[str]:
+    """Return question IDs whose page hit top-k but whose evidence chunk did not."""
+    return [
+        r["id"]
+        for r in ranks
+        if (r.get("page_rank") is not None and r["page_rank"] <= cutoff)
+        and (r.get("chunk_rank") is None or r["chunk_rank"] > cutoff)
+    ]
+
+
+def _fmt_rank(rank: int | None) -> str:
+    return "-" if rank is None else str(rank)
+
+
+def compare_experiments(
+    baseline_data: dict,
+    exp_data: dict,
+    cutoff: int = 5,
+) -> str:
+    """Format page/chunk hit@5, flips, right-page/wrong-passage IDs, and rank diffs."""
+    base_name = baseline_data.get("name", "baseline")
+    exp_name = exp_data.get("name", "experiment")
+    base_ranks = _get_ranks(baseline_data)
+    exp_ranks = _get_ranks(exp_data)
+
+    def _hit_count(ranks: list[dict], field: str) -> str:
+        hits = sum(
+            1 for r in ranks if r.get(field) is not None and r[field] <= cutoff
+        )
+        return f"{hits}/{len(ranks)}"
+
+    page_gained, page_lost = compute_flips(
+        baseline_data, exp_data, cutoff=cutoff, field="page_rank"
+    )
+    chunk_gained, chunk_lost = compute_flips(
+        baseline_data, exp_data, cutoff=cutoff, field="chunk_rank"
+    )
+    base_rpwp = _right_page_wrong_passage(base_ranks, cutoff=cutoff)
+    exp_rpwp = _right_page_wrong_passage(exp_ranks, cutoff=cutoff)
+
+    flipped_ids = set(page_gained + page_lost + chunk_gained + chunk_lost)
+    base_by_id = {r["id"]: r for r in base_ranks}
+    exp_by_id = {r["id"]: r for r in exp_ranks}
+    ordered_flipped = [r["id"] for r in base_ranks if r["id"] in flipped_ids]
+    for r in exp_ranks:
+        if r["id"] in flipped_ids and r["id"] not in base_by_id:
+            ordered_flipped.append(r["id"])
+
+    lines = [
+        "=" * 76,
+        f"COMPARE: {base_name} vs {exp_name} (top {cutoff})",
+        "=" * 76,
+        f"  {base_name:<14} -> page hit@{cutoff}: {_hit_count(base_ranks, 'page_rank')}, "
+        f"chunk hit@{cutoff}: {_hit_count(base_ranks, 'chunk_rank')}",
+        f"  {exp_name:<14} -> page hit@{cutoff}: {_hit_count(exp_ranks, 'page_rank')}, "
+        f"chunk hit@{cutoff}: {_hit_count(exp_ranks, 'chunk_rank')}",
+        "",
+        f"PAGE flips within top {cutoff}:",
+        f"  GAINED: {page_gained}",
+        f"  LOST  : {page_lost}",
+        f"CHUNK flips within top {cutoff}:",
+        f"  GAINED: {chunk_gained}",
+        f"  LOST  : {chunk_lost}",
+        "",
+        "Right page, wrong passage (page in top 5, chunk missed/above 5):",
+        f"  {base_name:<14}: {base_rpwp}",
+        f"  {exp_name:<14}: {exp_rpwp}",
+        "",
+        "Flipped question ranks (page / chunk):",
+    ]
+
+    if not ordered_flipped:
+        lines.append("  (none)")
+    else:
+        for qid in ordered_flipped:
+            b = base_by_id.get(qid, {})
+            e = exp_by_id.get(qid, {})
+            lines.append(
+                f"  {qid}: {base_name}(page={_fmt_rank(b.get('page_rank'))}, "
+                f"chunk={_fmt_rank(b.get('chunk_rank'))}) -> "
+                f"{exp_name}(page={_fmt_rank(e.get('page_rank'))}, "
+                f"chunk={_fmt_rank(e.get('chunk_rank'))})"
+            )
+
+    return "\n".join(lines)
 
 
 def save_experiment_results(
@@ -222,6 +328,13 @@ def _print_summary_table(results: list[dict], baseline_result: dict) -> None:
         gained, lost = compute_flips(baseline_result, res, cutoff=5)
         print(f"  {res['name']:<12}: GAINED={gained} | LOST={lost}")
 
+    retrieval_rpwp = [res for res in results if res["name"] in ("bm25_only", "hybrid")]
+    if retrieval_rpwp:
+        print("\nRight page, wrong passage (top 5):")
+        for res in retrieval_rpwp:
+            rpwp = _right_page_wrong_passage(res["per_question_ranks"], cutoff=5)
+            print(f"  {res['name']:<12}: {rpwp}")
+
 
 def _select_experiments(only: str | None) -> list[dict]:
     """Always run baseline first, followed by all experiments or the single --only target."""
@@ -245,7 +358,21 @@ def main() -> None:
         default=None,
         help="Run baseline plus one named experiment (e.g. prefix_off).",
     )
+    parser.add_argument(
+        "--compare",
+        nargs=2,
+        metavar=("BASELINE_JSON", "EXPERIMENT_JSON"),
+        default=None,
+        help="Compare two saved experiment JSON files without loading models.",
+    )
     args = parser.parse_args()
+
+    if args.compare:
+        base_path, exp_path = Path(args.compare[0]), Path(args.compare[1])
+        baseline_data = json.loads(base_path.read_text(encoding="utf-8"))
+        exp_data = json.loads(exp_path.read_text(encoding="utf-8"))
+        print(compare_experiments(baseline_data, exp_data))
+        return
 
     try:
         selected = _select_experiments(args.only)

@@ -177,3 +177,39 @@ def test_run_experiment_and_save_results_do_not_touch_data_index(
     assert {
         p.name: p.stat().st_mtime_ns for p in config.INDEX_DIR.iterdir()
     } == index_mtimes_before
+
+
+def test_compare_experiments_reports_flips_and_right_page_wrong_passage() -> None:
+    baseline = {
+        "name": "baseline",
+        "ranks": [
+            {"id": "Q1", "page_rank": 1, "chunk_rank": 1},     # both stay hit
+            {"id": "Q2", "page_rank": 2, "chunk_rank": None},  # right page, wrong passage in baseline; chunk gained in exp
+            {"id": "Q3", "page_rank": None, "chunk_rank": None},  # page gained, chunk stays miss -> right page wrong passage in exp
+            {"id": "Q4", "page_rank": 4, "chunk_rank": 4},     # page+chunk lost in exp
+        ],
+    }
+    exp = {
+        "name": "chunk_400",
+        "ranks": [
+            {"id": "Q1", "page_rank": 1, "chunk_rank": 2},
+            {"id": "Q2", "page_rank": 3, "chunk_rank": 3},
+            {"id": "Q3", "page_rank": 2, "chunk_rank": 8},
+            {"id": "Q4", "page_rank": 7, "chunk_rank": None},
+        ],
+    }
+
+    report = experiments.compare_experiments(baseline, exp)
+
+    assert "baseline       -> page hit@5: 3/4, chunk hit@5: 2/4" in report
+    assert "chunk_400      -> page hit@5: 3/4, chunk hit@5: 2/4" in report
+    assert "GAINED: ['Q3']" in report
+    assert "LOST  : ['Q4']" in report
+    assert "GAINED: ['Q2']" in report
+    assert "baseline      : ['Q2']" in report
+    assert "chunk_400     : ['Q3']" in report
+    # Flipped questions Q2, Q3, Q4 appear with "-" for None; non-flipped Q1 is excluded.
+    assert "Q1:" not in report
+    assert "Q2: baseline(page=2, chunk=-) -> chunk_400(page=3, chunk=3)" in report
+    assert "Q3: baseline(page=-, chunk=-) -> chunk_400(page=2, chunk=8)" in report
+    assert "Q4: baseline(page=4, chunk=4) -> chunk_400(page=7, chunk=-)" in report

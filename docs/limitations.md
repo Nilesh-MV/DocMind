@@ -66,3 +66,13 @@ Source: eval/results/20261216-174919 (answers graded by hand against the PDFs).
 - What: LLM time: median 3.2 s, p95 13.0 s. Search time: median 84 ms, p95 204 ms. The slowest answer, Q28 (a refusal), took 24.4 s.
 - Why: Waiting for the LLM is almost all of the time. I have not worked out why a few calls take much longer.
 - Effect: Usually about 3 seconds. Two of the 30 answers took more than 13 seconds: Q12 (15.2 s) and Q28 (24.4 s).
+
+### 13. A crash on big searches, and a risky fix
+- What: When I tested 400-character chunks (about 11,800 chunks), the program crashed with "exit code 139" on my Mac.
+- Why: Two libraries, PyTorch and FAISS, each carry their own copy of the same helper library (OpenMP). Two copies in one program fight, and the program crashes. I turned on a setting that tells it to allow both copies, and limited FAISS to one thread.
+- Effect: The fix works, and my baseline results came out exactly the same after it, so nothing looks broken. But that setting is a known risky shortcut, and in theory it could give wrong results. If the crash comes back or results look strange, I will re-check.
+
+### 14. My test questions all name the company
+- What: Every one of my 30 test questions says which company it is about (DMart, Nykaa or Trent).
+- Why: I wrote them that way so each answer is clear.
+- Effect: The "Company:" label helped a lot in my test (page hit@5 dropped from 18 to 13 without it). But real users may not name the company, so the real-world benefit may be smaller than this test shows.

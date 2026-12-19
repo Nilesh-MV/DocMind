@@ -1,0 +1,127 @@
+{
+  "timestamp": "20261217-171939",
+  "name": "baseline",
+  "chunk_size": 600,
+  "overlap": 100,
+  "use_prefix": true,
+  "n_chunks": 7135,
+  "seconds": 27.47,
+  "git_hash": "f729c0a",
+  "ranks": [
+    {
+      "id": "Q01",
+      "page_rank": 1,
+      "chunk_rank": 1
+    },
+    {
+      "id": "Q02",
+      "page_rank": 1,
+      "chunk_rank": 1
+    },
+    {
+      "id": "Q03",
+      "page_rank": 4,
+      "chunk_rank": 4
+    },
+    {
+      "id": "Q04",
+      "page_rank": 2,
+      "chunk_rank": 2
+    },
+    {
+      "id": "Q05",
+      "page_rank": 1,
+      "chunk_rank": 1
+    },
+    {
+      "id": "Q06",
+      "page_rank": 1,
+      "chunk_rank": 1
+    },
+    {
+      "id": "Q07",
+      "page_rank": 1,
+      "chunk_rank": 1
+    },
+    {
+      "id": "Q08",
+      "page_rank": null,
+      "chunk_rank": null
+    },
+    {
+      "id": "Q09",
+      "page_rank": 2,
+      "chunk_rank": 2
+    },
+    {
+      "id": "Q10",
+      "page_rank": 2,
+      "chunk_rank": 2
+    },
+    {
+      "id": "Q11",
+      "page_rank": 1,
+      "chunk_rank": 1
+    },
+    {
+      "id": "Q12",
+      "page_rank": 1,
+      "chunk_rank": 1
+    },
+    {
+      "id": "Q13",
+      "page_rank": 4,
+      "chunk_rank": 4
+    },
+    {
+      "id": "Q14",
+      "page_rank": null,
+      "chunk_rank": null
+    },
+    {
+      "id": "Q15",
+      "page_rank": 1,
+      "chunk_rank": 1
+    },
+    {
+      "id": "Q16",
+      "page_rank": 8,
+      "chunk_rank": 8
+    },
+    {
+      "id": "Q17",
+      "page_rank": 1,
+      "chunk_rank": 1
+    },
+    {
+      "id": "Q18",
+      "page_rank": 8,
+      "chunk_rank": 8
+    },
+    {
+      "id": "Q19",
+      "page_rank": 1,
+      "chunk_rank": 1
+    },
+    {
+      "id": "Q20",
+      "page_rank": 1,
+      "chunk_rank": 4
+    },
+    {
+      "id": "Q21",
+      "page_rank": 3,
+      "chunk_rank": null
+    },
+    {
+      "id": "Q22",
+      "page_rank": 8,
+      "chunk_rank": null
+    },
+    {
+      "id": "Q23",
+      "page_rank": 5,
+      "chunk_rank": 5
+    }
+  ]
+}

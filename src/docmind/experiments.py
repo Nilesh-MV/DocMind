@@ -44,6 +44,7 @@ _CSV_FIELDS = [
     "chunk_mrr",
     "seconds",
     "git_hash",
+    "questions_file",
 ]
 
 
@@ -71,8 +72,10 @@ def run_experiment(
     questions: list[dict] | None = None,
     build_index_fn: Callable[..., object] = store.build_index,
     search_fn: Callable[..., list[dict]] = store.search_in_memory,
+    questions_file: str | None = None,
 ) -> dict:
     """Chunk, build in-memory index(es), and evaluate retrieval without touching disk."""
+    q_name = questions_file or _DEFAULT_QUESTIONS_PATH.name
     pages = (
         cleaned_pages
         if cleaned_pages is not None
@@ -139,6 +142,7 @@ def run_experiment(
         "chunk_mrr": chunk_metrics["mrr"],
         "seconds": round(seconds, 2),
         "git_hash": _git_short_hash(),
+        "questions_file": q_name,
         "per_question_ranks": per_question_ranks,
     }
 
@@ -262,18 +266,33 @@ def compare_experiments(
 
 def save_experiment_results(
     result: dict,
-    results_dir: str | Path = _DEFAULT_RESULTS_DIR,
+    results_dir: str | Path | None = None,
     timestamp: str | None = None,
 ) -> tuple[Path, Path]:
     """Append one summary row to experiments.csv and write per-question ranks JSON."""
-    out_dir = Path(results_dir)
+    out_dir = Path(results_dir) if results_dir is not None else _DEFAULT_RESULTS_DIR
     out_dir.mkdir(parents=True, exist_ok=True)
     stamp = timestamp or datetime.now().strftime("%Y%m%d-%H%M%S")
 
     csv_path = out_dir / "experiments.csv"
     write_header = not csv_path.exists() or csv_path.stat().st_size == 0
+    q_name = result.get("questions_file") or _DEFAULT_QUESTIONS_PATH.name
     row = {field: result.get(field, "") for field in _CSV_FIELDS}
     row["timestamp"] = stamp
+    row["questions_file"] = q_name
+
+    # Upgrade legacy CSV files in place if a new column (e.g. questions_file) was added.
+    if not write_header:
+        with csv_path.open("r", newline="", encoding="utf-8") as handle:
+            reader = csv.DictReader(handle)
+            existing_fields = reader.fieldnames or []
+            existing_rows = list(reader) if existing_fields != _CSV_FIELDS else None
+        if existing_rows is not None:
+            with csv_path.open("w", newline="", encoding="utf-8") as handle:
+                writer = csv.DictWriter(handle, fieldnames=_CSV_FIELDS)
+                writer.writeheader()
+                for prev in existing_rows:
+                    writer.writerow({field: prev.get(field, "") for field in _CSV_FIELDS})
 
     with csv_path.open("a", newline="", encoding="utf-8") as handle:
         writer = csv.DictWriter(handle, fieldnames=_CSV_FIELDS)
@@ -281,10 +300,12 @@ def save_experiment_results(
             writer.writeheader()
         writer.writerow(row)
 
-    ranks_path = out_dir / f"{stamp}_exp_{result['name']}.json"
+    q_stem = Path(q_name).stem
+    ranks_path = out_dir / f"{stamp}_exp_{q_stem}_{result['name']}.json"
     ranks_payload = {
         "timestamp": stamp,
         "name": result["name"],
+        "questions_file": q_name,
         "chunk_size": result["chunk_size"],
         "overlap": result["overlap"],
         "use_prefix": result["use_prefix"],
@@ -301,7 +322,40 @@ def _hits_str(rate: float, total: int) -> str:
     return f"{round(rate * total)}/{total}"
 
 
-def _print_summary_table(results: list[dict], baseline_result: dict) -> None:
+def _resolve_questions_path(raw_path: str | Path | None) -> tuple[Path, bool]:
+    """Resolve the questions path and report whether it matches the default eval set."""
+    if raw_path is None:
+        return _DEFAULT_QUESTIONS_PATH, True
+    candidate = Path(raw_path)
+    if not candidate.is_absolute() and not candidate.exists():
+        alt = config.PROJECT_ROOT / candidate
+        if alt.exists():
+            candidate = alt
+    is_default = candidate.resolve() == _DEFAULT_QUESTIONS_PATH.resolve()
+    return candidate, is_default
+
+
+def _check_baseline(result: dict, is_default_questions: bool) -> str | None:
+    """Warn on 18/23 regression for default questions, or print custom baseline counts."""
+    total = result["answerable_count"]
+    page_hits_5 = round(result["page_hit_at_5"] * total)
+    if is_default_questions:
+        if page_hits_5 != 18 or total != 23:
+            return (
+                f"WARNING: Expected baseline page hit@5 to be 18/23, "
+                f"got {page_hits_5}/{total}."
+            )
+        return None
+    chunk_hits_5 = _hits_str(result["chunk_hit_at_5"], total)
+    q_name = result.get("questions_file", "custom")
+    return f"Baseline ({q_name}): page hit@5={page_hits_5}/{total}, chunk hit@5={chunk_hits_5}"
+
+
+def _print_summary_table(
+    results: list[dict],
+    baseline_result: dict,
+    is_default_questions: bool = True,
+) -> None:
     print("\n" + "=" * 88)
     print("RETRIEVAL EXPERIMENTS SUMMARY")
     print("=" * 88)
@@ -327,6 +381,23 @@ def _print_summary_table(results: list[dict], baseline_result: dict) -> None:
             continue
         gained, lost = compute_flips(baseline_result, res, cutoff=5)
         print(f"  {res['name']:<12}: GAINED={gained} | LOST={lost}")
+
+    if not is_default_questions:
+        print("\nNon-default questions breakdown (chunk & MRR):")
+        for res in results:
+            total = res["answerable_count"]
+            print(
+                f"  {res['name']:<12}: chunk hit@5={_hits_str(res['chunk_hit_at_5'], total)}, "
+                f"page MRR={res['page_mrr']:.3f}, chunk MRR={res['chunk_mrr']:.3f}"
+            )
+        print("\nFlips vs baseline (chunk hit@5):")
+        for res in results:
+            if res["name"] == "baseline":
+                continue
+            gained, lost = compute_flips(
+                baseline_result, res, cutoff=5, field="chunk_rank"
+            )
+            print(f"  {res['name']:<12}: GAINED={gained} | LOST={lost}")
 
     retrieval_rpwp = [res for res in results if res["name"] in ("bm25_only", "hybrid")]
     if retrieval_rpwp:
@@ -359,6 +430,12 @@ def main() -> None:
         help="Run baseline plus one named experiment (e.g. prefix_off).",
     )
     parser.add_argument(
+        "--questions",
+        type=str,
+        default=None,
+        help="Path to questions JSON file (default: eval/questions.json).",
+    )
+    parser.add_argument(
         "--compare",
         nargs=2,
         metavar=("BASELINE_JSON", "EXPERIMENT_JSON"),
@@ -380,9 +457,11 @@ def main() -> None:
         print(exc)
         return
 
+    questions_path, is_default_questions = _resolve_questions_path(args.questions)
+
     print("Loading and cleaning PDFs once ...", flush=True)
     cleaned_pages = ingest.clean_pages(ingest.load_all_pdfs())
-    questions = evaluate.load_questions(_DEFAULT_QUESTIONS_PATH)
+    questions = evaluate.load_questions(questions_path)
     # Warm up the embedding model before timing so baseline seconds match other runs.
     embeddings.load_model()
 
@@ -402,20 +481,19 @@ def main() -> None:
             use_prefix=exp["use_prefix"],
             cleaned_pages=cleaned_pages,
             questions=questions,
+            questions_file=questions_path.name,
         )
         results.append(res)
         save_experiment_results(res, timestamp=stamp)
 
         if exp["name"] == "baseline":
-            hits_5 = round(res["page_hit_at_5"] * res["answerable_count"])
-            if hits_5 != 18 or res["answerable_count"] != 23:
-                print(
-                    f"WARNING: Expected baseline page hit@5 to be 18/23, "
-                    f"got {hits_5}/{res['answerable_count']}.",
-                    flush=True,
-                )
+            msg = _check_baseline(res, is_default_questions=is_default_questions)
+            if msg:
+                print(msg, flush=True)
 
-    _print_summary_table(results, results[0])
+    _print_summary_table(
+        results, results[0], is_default_questions=is_default_questions
+    )
 
 
 if __name__ == "__main__":

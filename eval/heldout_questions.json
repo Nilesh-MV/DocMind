@@ -1,0 +1,217 @@
+[
+  {
+    "id": "H01",
+    "type": "synonym",
+    "question": "How much store floor space does DMart have in total?",
+    "expected_answer": "About 20.58 million sq. ft. of retail business area, across its 500 stores.",
+    "answerable": true,
+    "doc": "DMART Annual Report 2026.pdf",
+    "page": 43,
+    "acceptable_pages": [
+      43
+    ],
+    "evidence_regex": "20\\.58 million",
+    "evidence_snippet": "rown to 500 stores with a retail business area of 20.58 million sq. ft. spread across Maharashtra (128), Gujarat (75), Telangana (48), Andhra Pradesh (47",
+    "heldout": true
+  },
+  {
+    "id": "H02",
+    "type": "keyword",
+    "question": "What is DMart's corporate identity number (CIN)?",
+    "expected_answer": "L51900MH2000PLC126473.",
+    "answerable": true,
+    "doc": "DMART Annual Report 2026.pdf",
+    "page": 52,
+    "acceptable_pages": [
+      52,
+      84,
+      87,
+      135,
+      136,
+      138,
+      140,
+      141,
+      188,
+      197,
+      198,
+      200,
+      202,
+      203,
+      250,
+      256,
+      270
+    ],
+    "evidence_regex": "L51900MH2000PLC126473",
+    "evidence_snippet": "i Foundation School, Powai, Mumbai – 400 076 CIN: L51900MH2000PLC126473 Tel No.: 022-40496500 E-mail ID: investorrelations@dmartindia.com Website:www.dmartindia.",
+    "heldout": true
+  },
+  {
+    "id": "H03",
+    "type": "numeric",
+    "question": "What was DMart's standalone net profit after tax for FY 2025-26?",
+    "expected_answer": "₹3,223.93 crore (FY 2024-25: ₹2,927.18 crore).",
+    "answerable": true,
+    "doc": "DMART Annual Report 2026.pdf",
+    "page": 43,
+    "acceptable_pages": [
+      43,
+      45,
+      136
+    ],
+    "evidence_regex": "profit after tax 3,223\\.93",
+    "evidence_snippet": "4,318.50 3,883.17 11.21% 4,081.62 3,672.67 11.13% Profit After Tax 3,223.93 2,927.18 10.14% 2,969.86 2,707.45 9.69% EPS - Basic (in C) 49.54 44.98 10.14% 45.65 41.61",
+    "heldout": true
+  },
+  {
+    "id": "H04",
+    "type": "keyword",
+    "question": "Who is Nykaa's Company Secretary and Compliance Officer?",
+    "expected_answer": "Dr. Chetan Sharma (since 26 November 2025).",
+    "answerable": true,
+    "doc": "NYKAA Annual Report 2026.pdf",
+    "page": 1,
+    "acceptable_pages": [
+      1,
+      107,
+      108,
+      113,
+      129,
+      151,
+      217,
+      218,
+      220,
+      221,
+      262,
+      279,
+      289,
+      290,
+      292,
+      294,
+      353,
+      355,
+      362,
+      363,
+      368
+    ],
+    "evidence_regex": "Dr\\.? Chetan Sharma",
+    "evidence_snippet": "s faithfully, For FSN E-Commerce Ventures Limited Dr. Chetan Sharma Company Secretary & Compliance Officer Encl: as above CHETAN RAJENDRA SHARMA Digitally si",
+    "heldout": true
+  },
+  {
+    "id": "H05",
+    "type": "synonym",
+    "question": "When will Nykaa hold its annual shareholders' meeting?",
+    "expected_answer": "Tuesday, 25 August 2026 at 10:30 AM IST, through video conferencing / other audio-visual means (the 14th AGM).",
+    "answerable": true,
+    "doc": "NYKAA Annual Report 2026.pdf",
+    "page": 1,
+    "acceptable_pages": [
+      1,
+      131,
+      354,
+      356,
+      368
+    ],
+    "evidence_regex": "August 25, 2026",
+    "evidence_snippet": "Limited (“ the Company”) will be held on Tuesday, August 25, 2026, at 10:30 A.M. (IST) through Video Conferencing (“VC”) or Other Audio Visual Means (“OAVM",
+    "heldout": true
+  },
+  {
+    "id": "H06",
+    "type": "prose",
+    "question": "How many Zudio stores were there at the end of March 2026?",
+    "expected_answer": "963 Zudio stores.",
+    "answerable": true,
+    "doc": "TRENT Annual Report 2026.pdf",
+    "page": 16,
+    "acceptable_pages": [
+      16,
+      105,
+      119
+    ],
+    "evidence_regex": "963 Zudio|Zudio had 963 stores|963 Stores",
+    "evidence_snippet": "ng accessible Presence 313 Cities 76 Cities Added 963 Stores 212 New Stores Added Footprint FY22 FY23 FY24 FY25 FY26 233 352 545 765 963 26 Trent Limi",
+    "heldout": true
+  },
+  {
+    "id": "H07",
+    "type": "keyword",
+    "question": "Who is the Chief Financial Officer of Trent Limited?",
+    "expected_answer": "Neeraj Basur.",
+    "answerable": true,
+    "doc": "TRENT Annual Report 2026.pdf",
+    "page": 107,
+    "acceptable_pages": [
+      107,
+      112,
+      134,
+      194,
+      233,
+      262
+    ],
+    "evidence_regex": "Chief Financial Officer,? (Mr\\.? )?Neeraj Basur|Neeraj Basur,? (Chief Financial Officer|CFO)",
+    "evidence_snippet": ". Venkatesalu Palaniswamy, Managing Director, Mr. Neeraj Basur, Chief Financial Officer and Ms. Krupa Anandpara, Company Secretary and Compliance Officer, are the Key Managerial",
+    "heldout": true
+  },
+  {
+    "id": "H08",
+    "type": "numeric",
+    "question": "What was Trent's standalone basic earnings per share for FY26?",
+    "expected_answer": "₹55.36 per share (FY25: ₹44.58).",
+    "answerable": true,
+    "doc": "TRENT Annual Report 2026.pdf",
+    "page": 174,
+    "acceptable_pages": [
+      174
+    ],
+    "evidence_regex": "Basic 55\\.36",
+    "evidence_snippet": " 1,966.14 1,580.97 Earnings per Equity share: (1) Basic 55.36 44.58 (2) Diluted 55.36 44.58 See accompanying notes forming part of the Financial Statem",
+    "heldout": true
+  },
+  {
+    "id": "H09",
+    "type": "numeric",
+    "question": "What was Nykaa's consolidated profit after tax for FY2026?",
+    "expected_answer": "About ₹204 crore, up 183% year on year (rounded in the report's narrative).",
+    "answerable": true,
+    "doc": "NYKAA Annual Report 2026.pdf",
+    "page": 17,
+    "acceptable_pages": [
+      17,
+      38,
+      44,
+      94
+    ],
+    "evidence_regex": "₹ ?204 crores?",
+    "evidence_snippet": "t Profit After Tax (PAT) jumped 183% YoY to reach ₹204 crores. What makes this performance particularly significant is that it is not an isolated quart",
+    "heldout": true
+  },
+  {
+    "id": "H10",
+    "type": "unanswerable",
+    "question": "Who is Trent's Chief Artificial Intelligence Officer?",
+    "expected_answer": "The documents do not contain this; DocMind should refuse.",
+    "answerable": false,
+    "doc": null,
+    "page": null,
+    "acceptable_pages": [],
+    "evidence_regex": null,
+    "evidence_snippet": null,
+    "absent_term_regex": "Chief AI Officer|Chief Artificial Intelligence",
+    "heldout": true
+  },
+  {
+    "id": "H11",
+    "type": "unanswerable",
+    "question": "Who is Nykaa's Chief Data Officer?",
+    "expected_answer": "The documents do not contain this; DocMind should refuse.",
+    "answerable": false,
+    "doc": null,
+    "page": null,
+    "acceptable_pages": [],
+    "evidence_regex": null,
+    "evidence_snippet": null,
+    "absent_term_regex": "Chief Data Officer",
+    "heldout": true
+  }
+]

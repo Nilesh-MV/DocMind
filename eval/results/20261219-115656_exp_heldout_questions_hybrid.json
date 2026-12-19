@@ -1,0 +1,58 @@
+{
+  "timestamp": "20261219-115656",
+  "name": "hybrid",
+  "questions_file": "heldout_questions.json",
+  "chunk_size": 600,
+  "overlap": 100,
+  "use_prefix": true,
+  "n_chunks": 7135,
+  "seconds": 74.8,
+  "git_hash": "059ef12",
+  "ranks": [
+    {
+      "id": "H01",
+      "page_rank": 5,
+      "chunk_rank": null
+    },
+    {
+      "id": "H02",
+      "page_rank": 1,
+      "chunk_rank": 1
+    },
+    {
+      "id": "H03",
+      "page_rank": 2,
+      "chunk_rank": 4
+    },
+    {
+      "id": "H04",
+      "page_rank": 1,
+      "chunk_rank": 1
+    },
+    {
+      "id": "H05",
+      "page_rank": 1,
+      "chunk_rank": 1
+    },
+    {
+      "id": "H06",
+      "page_rank": 1,
+      "chunk_rank": 1
+    },
+    {
+      "id": "H07",
+      "page_rank": 2,
+      "chunk_rank": 2
+    },
+    {
+      "id": "H08",
+      "page_rank": 5,
+      "chunk_rank": 5
+    },
+    {
+      "id": "H09",
+      "page_rank": 1,
+      "chunk_rank": 1
+    }
+  ]
+}

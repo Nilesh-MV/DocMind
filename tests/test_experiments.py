@@ -213,3 +213,155 @@ def test_compare_experiments_reports_flips_and_right_page_wrong_passage() -> Non
     assert "Q2: baseline(page=2, chunk=-) -> chunk_400(page=3, chunk=3)" in report
     assert "Q3: baseline(page=-, chunk=-) -> chunk_400(page=2, chunk=8)" in report
     assert "Q4: baseline(page=4, chunk=4) -> chunk_400(page=7, chunk=-)" in report
+
+
+def test_questions_flag_and_conditional_warning(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    import sys
+
+    custom_questions_path = tmp_path / "heldout_sample.json"
+    custom_questions = [
+        {
+            "id": "H1",
+            "type": "numeric",
+            "question": "What was Trent income?",
+            "answerable": True,
+            "doc": "TRENT Annual Report 2026.pdf",
+            "acceptable_pages": [10],
+            "evidence_regex": r"20,075\.87",
+        },
+        {
+            "id": "H2",
+            "type": "keyword",
+            "question": "What is DMart CIN?",
+            "answerable": True,
+            "doc": "DMART Annual Report 2026.pdf",
+            "acceptable_pages": [20],
+            "evidence_regex": r"L51900MH",
+        },
+    ]
+    custom_questions_path.write_text(json.dumps(custom_questions), encoding="utf-8")
+
+    # 1. Conditional warning check: warns only when default questions file != 18/23.
+    fake_baseline = {
+        "name": "baseline",
+        "questions_file": "questions.json",
+        "answerable_count": 2,
+        "page_hit_at_5": 0.5,
+        "chunk_hit_at_5": 0.5,
+    }
+    default_msg = experiments._check_baseline(fake_baseline, is_default_questions=True)
+    assert default_msg is not None and "WARNING" in default_msg and "1/2" in default_msg
+
+    ok_default = {
+        "name": "baseline",
+        "questions_file": "questions.json",
+        "answerable_count": 23,
+        "page_hit_at_5": 18 / 23,
+        "chunk_hit_at_5": 17 / 23,
+    }
+    assert experiments._check_baseline(ok_default, is_default_questions=True) is None
+
+    # 2. End-to-end main() with --only hybrid --questions <custom> using fake data (no models).
+    results_dir = tmp_path / "results"
+    monkeypatch.setattr(experiments, "_DEFAULT_RESULTS_DIR", results_dir)
+    monkeypatch.setattr(experiments.ingest, "load_all_pdfs", lambda: [{"doc": "x", "page": 1, "text": "x"}])
+    monkeypatch.setattr(experiments.ingest, "clean_pages", lambda pages: pages)
+    monkeypatch.setattr(experiments.embeddings, "load_model", lambda: None)
+
+    def fake_run_experiment(
+        name: str,
+        chunk_size: int,
+        overlap: int,
+        use_prefix: bool,
+        cleaned_pages: list[dict] | None = None,
+        questions: list[dict] | None = None,
+        questions_file: str = "questions.json",
+        **_: object,
+    ) -> dict:
+        assert questions is not None and [q["id"] for q in questions] == ["H1", "H2"]
+        assert questions_file == "heldout_sample.json"
+        if name == "baseline":
+            # H1 is chunk-hit in baseline but lost in hybrid; H2 is missed in baseline and gained in hybrid.
+            ranks = [
+                {"id": "H1", "page_rank": 1, "chunk_rank": 1},
+                {"id": "H2", "page_rank": 7, "chunk_rank": 7},
+            ]
+            return {
+                "name": "baseline",
+                "chunk_size": chunk_size,
+                "overlap": overlap,
+                "use_prefix": use_prefix,
+                "n_chunks": 10,
+                "answerable_count": 2,
+                "page_hit_at_1": 0.5,
+                "page_hit_at_3": 0.5,
+                "page_hit_at_5": 0.5,
+                "page_hit_at_10": 1.0,
+                "chunk_hit_at_1": 0.5,
+                "chunk_hit_at_3": 0.5,
+                "chunk_hit_at_5": 0.5,
+                "chunk_hit_at_10": 1.0,
+                "page_mrr": 0.571,
+                "chunk_mrr": 0.571,
+                "seconds": 0.1,
+                "git_hash": "abc1234",
+                "questions_file": questions_file,
+                "per_question_ranks": ranks,
+            }
+        ranks = [
+            {"id": "H1", "page_rank": 6, "chunk_rank": 6},
+            {"id": "H2", "page_rank": 2, "chunk_rank": 2},
+        ]
+        return {
+            "name": name,
+            "chunk_size": chunk_size,
+            "overlap": overlap,
+            "use_prefix": use_prefix,
+            "n_chunks": 10,
+            "answerable_count": 2,
+            "page_hit_at_1": 0.0,
+            "page_hit_at_3": 0.5,
+            "page_hit_at_5": 0.5,
+            "page_hit_at_10": 1.0,
+            "chunk_hit_at_1": 0.0,
+            "chunk_hit_at_3": 0.5,
+            "chunk_hit_at_5": 0.5,
+            "chunk_hit_at_10": 1.0,
+            "page_mrr": 0.333,
+            "chunk_mrr": 0.333,
+            "seconds": 0.2,
+            "git_hash": "abc1234",
+            "questions_file": questions_file,
+            "per_question_ranks": ranks,
+        }
+
+    monkeypatch.setattr(experiments, "run_experiment", fake_run_experiment)
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        ["docmind.experiments", "--only", "hybrid", "--questions", str(custom_questions_path)],
+    )
+
+    experiments.main()
+    out = capsys.readouterr().out
+
+    assert "WARNING" not in out
+    assert "Baseline (heldout_sample.json): page hit@5=1/2, chunk hit@5=1/2" in out
+    assert "chunk hit@5=1/2, page MRR=0.571, chunk MRR=0.571" in out
+    assert "chunk hit@5=1/2, page MRR=0.333, chunk MRR=0.333" in out
+    assert "Flips vs baseline (chunk hit@5):" in out
+    assert "GAINED=['H2'] | LOST=['H1']" in out
+
+    csv_file = results_dir / "experiments.csv"
+    with csv_file.open("r", newline="", encoding="utf-8") as handle:
+        rows = list(csv.DictReader(handle))
+    assert len(rows) == 2
+    assert [r["questions_file"] for r in rows] == ["heldout_sample.json", "heldout_sample.json"]
+
+    json_files = sorted(p.name for p in results_dir.glob("*_exp_*.json"))
+    assert len(json_files) == 2
+    assert all("heldout_sample" in name for name in json_files)

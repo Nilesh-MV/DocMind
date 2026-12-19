@@ -19,3 +19,7 @@ Rule for future edits: only widen the key when the retrieved text really answers
 - **Q11**: the expected answer contained a claim that is not in the PDF ('has not declared one since incorporation'). It was removed. Page 103 only says the Board has not recommended any dividend for the year. The evidence pages did not change, so retrieval numbers are unaffected, and the grade for Q11 is unchanged.
 
 Rule: every detail in an expected answer must be found in the PDF text before it is kept.
+
+## Known issue (found while grading the hybrid LLM run)
+
+- **Q21**: the evidence pattern does not match the committee table on p110, which is written as "1. Mr. Noel N. Tata Chairman Non-Independent Non-Executive 5 5". The dense run answered Q21 correctly from that chunk, yet the chunk metric counted it as a miss. The chunk-hit numbers therefore undercount the baseline slightly. The graded end-to-end answers are the authoritative result. The pattern was NOT changed after seeing results.

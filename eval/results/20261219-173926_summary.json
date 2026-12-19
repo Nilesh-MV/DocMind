@@ -1,0 +1,102 @@
+{
+  "date": "2026-12-19T12:15:40.532786+00:00",
+  "num_questions": 30,
+  "config": {
+    "CHUNK_SIZE": 600,
+    "CHUNK_OVERLAP": 100,
+    "TOP_K": 5,
+    "EMBEDDING_MODEL": "sentence-transformers/all-MiniLM-L6-v2",
+    "USE_COMPANY_PREFIX": true,
+    "RETRIEVAL_MODE": "hybrid",
+    "LLM_MODEL": "gemini-3.1-flash-lite"
+  },
+  "retrieval": {
+    "total_questions": 30,
+    "answerable_count": 23,
+    "unanswerable_count": 7,
+    "page": {
+      "hit_at_1": 0.5652173913043478,
+      "hit_at_3": 0.8695652173913043,
+      "hit_at_5": 0.9565217391304348,
+      "hit_at_10": 0.9565217391304348,
+      "mrr": 0.7224637681159419
+    },
+    "chunk": {
+      "hit_at_1": 0.5217391304347826,
+      "hit_at_3": 0.7391304347826086,
+      "hit_at_5": 0.782608695652174,
+      "hit_at_10": 0.782608695652174,
+      "mrr": 0.6340579710144928
+    },
+    "hit_at_5_by_type": {
+      "prose": {
+        "count": 4,
+        "page_hit_at_5": 0.75,
+        "chunk_hit_at_5": 0.75
+      },
+      "synonym": {
+        "count": 2,
+        "page_hit_at_5": 1.0,
+        "chunk_hit_at_5": 1.0
+      },
+      "numeric": {
+        "count": 6,
+        "page_hit_at_5": 1.0,
+        "chunk_hit_at_5": 0.6666666666666666
+      },
+      "keyword": {
+        "count": 10,
+        "page_hit_at_5": 1.0,
+        "chunk_hit_at_5": 0.8
+      },
+      "list": {
+        "count": 1,
+        "page_hit_at_5": 1.0,
+        "chunk_hit_at_5": 1.0
+      }
+    },
+    "hit_at_5_by_company": {
+      "DMART Annual Report 2026.pdf": {
+        "count": 7,
+        "page_hit_at_5": 1.0,
+        "chunk_hit_at_5": 0.8571428571428571
+      },
+      "NYKAA Annual Report 2026.pdf": {
+        "count": 8,
+        "page_hit_at_5": 1.0,
+        "chunk_hit_at_5": 0.875
+      },
+      "TRENT Annual Report 2026.pdf": {
+        "count": 8,
+        "page_hit_at_5": 0.875,
+        "chunk_hit_at_5": 0.625
+      }
+    },
+    "missed_at_5_ids": [
+      "Q18"
+    ],
+    "mean_top1_score_answerable": 0.03166186290423195,
+    "mean_top1_score_unanswerable": 0.029122867529682964
+  },
+  "answers": {
+    "total_rows": 30,
+    "error_count": 0,
+    "refusal_accuracy": 1.0,
+    "false_refusal_rate": 0.08695652173913043,
+    "uncited_count": 0,
+    "latency_ms": {
+      "retrieval": {
+        "median": 61.010000000000005,
+        "p95": 73.54899999999999
+      },
+      "llm": {
+        "median": 711.19,
+        "p95": 977.5639999999999
+      },
+      "total": {
+        "median": 775.6300000000001,
+        "p95": 1047.8804999999998
+      }
+    }
+  }
+}

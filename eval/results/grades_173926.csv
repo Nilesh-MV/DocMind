@@ -1,0 +1,31 @@
+id,grade,notes
+Q01,correct,500 stores
+Q02,correct,85 new stores
+Q03,wrong,false refusal: answer chunk not retrieved
+Q04,correct,462.43 crore decrease
+Q05,correct,SRBC with registration number
+Q06,correct,19 Aug 2026 11 AM
+Q07,correct,address matches p87
+Q08,wrong,gave Fashion GMV 4954 cr (labelled Fashion) not total 19963 cr
+Q09,correct,10022.35 crore
+Q10,correct,313 stores 99 cities
+Q11,correct,no dividend recommended
+Q12,correct,0 POSH complaints
+Q13,correct,Falguni Nayar
+Q15,correct,P Ganesh
+Q16,correct,20075.87 crore (was wrong with dense search)
+Q17,correct,2511.54 crore with unit (was partial)
+Q20,correct,6 rupees per share
+Q21,wrong,false refusal: regression - CSR table chunk fell out of top 5
+Q22,correct,2 meetings 28 April and 15 October 2025 (was refused)
+Q23,correct,Deloitte with registration number
+Q24,correct,correct refusal
+Q25,correct,correct refusal
+Q26,correct,correct refusal
+Q27,correct,correct refusal
+Q28,correct,correct refusal
+Q29,correct,correct refusal
+Q30,correct,correct refusal
+Q14,partial,SRBC is right but it says Walker Chandiok has been appointed while the report only shows it was recommended for approval at the 14th AGM
+Q18,partial,1280 national and 6 international are right but the total 1286 is never stated and more than 1250 adds confusion
+Q19,correct,seven committees with all names

@@ -532,6 +532,13 @@ def test_resume_refuses_different_llm_model(
         )
 
     # Also verify CLI main() refuses cleanly with exit code 0 (no exception).
+    real_save_run = evaluate.save_run
+    monkeypatch.setattr(evaluate, "_DEFAULT_RESULTS_DIR", tmp_path)
+    monkeypatch.setattr(
+        evaluate,
+        "save_run",
+        lambda *args, **kwargs: real_save_run(*args, **{**kwargs, "results_dir": tmp_path}),
+    )
     monkeypatch.setattr(config, "LLM_API_KEY", "fake-key")
     monkeypatch.setattr(config, "LLM_MODEL", "gemini-4-hydrogen")
     monkeypatch.setattr(evaluate.store, "load_index", lambda: (None, [], {}))
@@ -646,6 +653,13 @@ def test_resume_refuses_different_retrieval_mode_and_treats_blank_as_dense(
         evaluate.validate_resume_retrieval_mode(evaluate.load_answers_csv(old_csv), "hybrid")
 
     # Verify CLI --resume + --retrieval hybrid exits cleanly with a clear message.
+    real_save_run = evaluate.save_run
+    monkeypatch.setattr(evaluate, "_DEFAULT_RESULTS_DIR", tmp_path)
+    monkeypatch.setattr(
+        evaluate,
+        "save_run",
+        lambda *args, **kwargs: real_save_run(*args, **{**kwargs, "results_dir": tmp_path}),
+    )
     monkeypatch.setattr(config, "LLM_API_KEY", "fake-key")
     monkeypatch.setattr(config, "LLM_MODEL", "gemini-4-hydrogen")
     monkeypatch.setattr(evaluate.store, "load_index", lambda: (None, [], {}))

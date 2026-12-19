@@ -1,6 +1,8 @@
 """Unit tests for the end-to-end RAG pipeline with fake search and LLM."""
 
-from docmind import generate, pipeline
+import pytest
+
+from docmind import config, generate, pipeline
 
 
 def _fake_chunks() -> list[dict]:
@@ -80,3 +82,29 @@ def test_pipeline_flags_uncited_when_not_refused_and_no_valid_citation() -> None
     assert result["refused"] is False
     assert result["uncited"] is True
     assert result["sources"] == []
+    assert result["retrieved_chunk_ids"] == ["DMART::p5::c0", "NYKAA::p17::c0", "TRENT::p127::c4"]
+
+
+def test_answer_question_uses_get_search_fn_and_includes_retrieval_metadata(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    chunks = _fake_chunks()[:2]
+    requested_modes: list[str] = []
+
+    def fake_get_search_fn(mode: str | None = None):
+        requested_modes.append(str(mode))
+        return lambda q, k=5: chunks[:k]
+
+    monkeypatch.setattr(config, "RETRIEVAL_MODE", "hybrid")
+    monkeypatch.setattr(pipeline, "get_search_fn", fake_get_search_fn)
+
+    result = pipeline.answer_question(
+        "What is Nykaa's GMV?",
+        k=2,
+        llm_fn=lambda prompt: "GMV grew 28% YoY [2].",
+    )
+
+    assert requested_modes == ["hybrid"]
+    assert result["retrieval_mode"] == "hybrid"
+    assert result["retrieved_chunk_ids"] == ["DMART::p5::c0", "NYKAA::p17::c0"]
+    assert [s["chunk_id"] for s in result["sources"]] == ["NYKAA::p17::c0"]

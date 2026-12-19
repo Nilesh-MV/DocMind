@@ -32,3 +32,12 @@ def test_require_llm_model(monkeypatch: pytest.MonkeyPatch) -> None:
 
     monkeypatch.setattr(config, "LLM_MODEL", "gemini-4-hydrogen")
     assert config.require_llm_model() == "gemini-4-hydrogen"
+
+
+def test_retrieval_mode_validation() -> None:
+    assert config.validate_retrieval_mode("dense") == "dense"
+    assert config.validate_retrieval_mode("HYBRID") == "hybrid"
+
+    for invalid in ("", "bm25", "semantic", None):
+        with pytest.raises(ValueError, match="dense.*hybrid"):
+            config.validate_retrieval_mode(invalid)

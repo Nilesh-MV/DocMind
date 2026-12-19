@@ -29,6 +29,22 @@ CHUNK_OVERLAP: int = int(os.getenv("CHUNK_OVERLAP", "100"))
 TOP_K: int = int(os.getenv("TOP_K", "5"))
 MIN_PAGE_CHARS: int = int(os.getenv("MIN_PAGE_CHARS", "50"))
 
+ALLOWED_RETRIEVAL_MODES: tuple[str, ...] = ("dense", "hybrid")
+
+
+def validate_retrieval_mode(mode: str | None) -> str:
+    """Validate and normalize RETRIEVAL_MODE to one of dense or hybrid."""
+    normalized = (mode or "").strip().lower()
+    if normalized not in ALLOWED_RETRIEVAL_MODES:
+        allowed = ", ".join(ALLOWED_RETRIEVAL_MODES)
+        raise ValueError(
+            f"Invalid RETRIEVAL_MODE {mode!r}. Allowed values: {allowed}."
+        )
+    return normalized
+
+
+RETRIEVAL_MODE: str = validate_retrieval_mode(os.getenv("RETRIEVAL_MODE", "dense"))
+
 EMBEDDING_MODEL: str = os.getenv(
     "EMBEDDING_MODEL", "sentence-transformers/all-MiniLM-L6-v2"
 )

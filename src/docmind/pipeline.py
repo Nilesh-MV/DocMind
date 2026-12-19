@@ -4,7 +4,8 @@ import re
 import time
 from typing import Callable
 
-from docmind import config, generate, store
+from docmind import config, generate
+from docmind.retrieval import get_search_fn
 
 _CITATION_GROUP_RE = re.compile(r"\[([\d,\s]+)\]")
 
@@ -41,14 +42,20 @@ def _extract_cited_sources(answer: str, retrieved: list[dict]) -> list[dict]:
 def answer_question(
     question: str,
     k: int = config.TOP_K,
-    search_fn: Callable[..., list[dict]] = store.search,
+    search_fn: Callable[..., list[dict]] | None = None,
     llm_fn: Callable[[str], str] = generate.call_llm,
+    retrieval_mode: str | None = None,
 ) -> dict:
     """Retrieve top-k chunks, generate a grounded answer, and verify citations."""
+    active_mode = config.validate_retrieval_mode(
+        retrieval_mode if retrieval_mode is not None else config.RETRIEVAL_MODE
+    )
+    active_search = search_fn if search_fn is not None else get_search_fn(active_mode)
+
     t_total_start = time.perf_counter()
 
     t_ret_start = time.perf_counter()
-    retrieved = search_fn(question, k=k)
+    retrieved = active_search(question, k=k)
     retrieval_ms = (time.perf_counter() - t_ret_start) * 1000
 
     prompt = generate.build_prompt(question, retrieved)
@@ -61,6 +68,7 @@ def answer_question(
     sources = [] if refused else _extract_cited_sources(answer, retrieved)
     # Flag answers that make claims without citing any valid context block.
     uncited = (not refused) and (len(sources) == 0)
+    retrieved_chunk_ids = [chunk.get("chunk_id", "") for chunk in retrieved]
 
     total_ms = (time.perf_counter() - t_total_start) * 1000
 
@@ -70,6 +78,8 @@ def answer_question(
         "refused": refused,
         "sources": sources,
         "retrieved": retrieved,
+        "retrieved_chunk_ids": retrieved_chunk_ids,
+        "retrieval_mode": active_mode,
         "uncited": uncited,
         "latency_ms": {
             "retrieval": round(retrieval_ms, 2),

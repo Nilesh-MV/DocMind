@@ -605,3 +605,262 @@ def test_per_minute_quota_stops_after_two_consecutive_errors(
     assert [r["id"] for r in rows] == ["Q1", "Q2"]
     out = capsys.readouterr().out
     assert "Stopped after 2 consecutive per-minute quota errors." in out
+
+
+def test_resume_refuses_different_retrieval_mode_and_treats_blank_as_dense(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    old_csv = tmp_path / "old_dense.csv"
+    evaluate.save_answers_csv(
+        [
+            {
+                "id": "Q1",
+                "type": "numeric",
+                "question": "What was revenue?",
+                "expected_answer": "100 crore",
+                "answerable": True,
+                "model_answer": "100 crore [1].",
+                "refused": False,
+                "uncited": False,
+                "cited_sources": "A.pdf p.5",
+                "retrieval_mode": "",  # Empty counts as dense.
+                "retrieved_chunk_ids": "A::p5::c0",
+                "latency_retrieval_ms": 5.0,
+                "latency_llm_ms": 50.0,
+                "latency_total_ms": 55.0,
+                "llm_model": "gemini-4-hydrogen",
+                "error": "",
+                "error_full": "",
+                "grade": "",
+                "notes": "",
+            }
+        ],
+        old_csv,
+    )
+
+    # Resuming under dense succeeds; resuming under hybrid refuses.
+    evaluate.validate_resume_retrieval_mode(evaluate.load_answers_csv(old_csv), "dense")
+    with pytest.raises(ValueError, match="retrieval_mode='dense'.*hybrid"):
+        evaluate.validate_resume_retrieval_mode(evaluate.load_answers_csv(old_csv), "hybrid")
+
+    # Verify CLI --resume + --retrieval hybrid exits cleanly with a clear message.
+    monkeypatch.setattr(config, "LLM_API_KEY", "fake-key")
+    monkeypatch.setattr(config, "LLM_MODEL", "gemini-4-hydrogen")
+    monkeypatch.setattr(evaluate.store, "load_index", lambda: (None, [], {}))
+    monkeypatch.setattr(evaluate, "load_questions", lambda: _sample_questions()[:1])
+    monkeypatch.setattr(evaluate.retrieval, "get_search_fn", lambda mode: (lambda q, k=10: []))
+    monkeypatch.setattr(
+        evaluate,
+        "run_retrieval_eval",
+        lambda qs, search_fn=None, k=10: [
+            {
+                "id": q["id"],
+                "type": q["type"],
+                "doc": q.get("doc") or "",
+                "question": q["question"],
+                "answerable": bool(q["answerable"]),
+                "page_rank": 1,
+                "chunk_rank": 1,
+                "top1_score": 0.9,
+                "top1_doc": "A.pdf",
+                "top1_page": 5,
+            }
+            for q in qs
+        ],
+    )
+    monkeypatch.setattr(
+        "sys.argv",
+        ["docmind.evaluate", "--with-llm", "--retrieval", "hybrid", "--resume", str(old_csv)],
+    )
+
+    evaluate.main()
+    out = capsys.readouterr().out
+    assert "Cannot resume" in out
+    assert "retrieval_mode='dense'" in out
+
+
+def test_compare_answers_groups_changed_wording_noise_and_identical(
+    tmp_path: Path,
+) -> None:
+    old_csv = tmp_path / "old_answers.csv"
+    new_csv = tmp_path / "new_answers.csv"
+
+    # Q1: old row lacks retrieved_chunk_ids (recovered via dense_search_fn) -> retrieval changed.
+    # Q2: same retrieval, different wording -> LLM wording noise.
+    # Q3: same retrieval, whitespace/case difference only -> identical.
+    evaluate.save_answers_csv(
+        [
+            {
+                "id": "Q1",
+                "type": "numeric",
+                "question": "What was revenue?",
+                "expected_answer": "100 crore",
+                "answerable": True,
+                "model_answer": "I could not find this in the provided documents.",
+                "refused": True,
+                "uncited": False,
+                "cited_sources": "",
+                "retrieval_mode": "",
+                "retrieved_chunk_ids": "",
+                "error": "",
+                "grade": "wrong",
+                "notes": "",
+            },
+            {
+                "id": "Q2",
+                "type": "prose",
+                "question": "How many stores?",
+                "expected_answer": "50 stores",
+                "answerable": True,
+                "model_answer": "The company has 50 stores [1].",
+                "refused": False,
+                "uncited": False,
+                "cited_sources": "A.pdf p.8",
+                "retrieval_mode": "dense",
+                "retrieved_chunk_ids": "A::p8::c0;A::p8::c1",
+                "error": "",
+                "grade": "correct",
+                "notes": "",
+            },
+            {
+                "id": "Q3",
+                "type": "numeric",
+                "question": "What was profit?",
+                "expected_answer": "20 crore",
+                "answerable": True,
+                "model_answer": "Profit  was 20 CRORE [1].",
+                "refused": False,
+                "uncited": False,
+                "cited_sources": "B.pdf p.2",
+                "retrieval_mode": "dense",
+                "retrieved_chunk_ids": "B::p2::c0",
+                "error": "",
+                "grade": "correct",
+                "notes": "",
+            },
+        ],
+        old_csv,
+    )
+    evaluate.save_answers_csv(
+        [
+            {
+                "id": "Q1",
+                "type": "numeric",
+                "question": "What was revenue?",
+                "expected_answer": "100 crore",
+                "answerable": True,
+                "model_answer": "Revenue was 100 crore [1].",
+                "refused": False,
+                "uncited": False,
+                "cited_sources": "A.pdf p.5",
+                "retrieval_mode": "hybrid",
+                "retrieved_chunk_ids": "A::p5::c1;A::p5::c0",
+                "error": "",
+                "grade": "",
+                "notes": "",
+            },
+            {
+                "id": "Q2",
+                "type": "prose",
+                "question": "How many stores?",
+                "expected_answer": "50 stores",
+                "answerable": True,
+                "model_answer": "There are 50 retail stores in total [1].",
+                "refused": False,
+                "uncited": False,
+                "cited_sources": "A.pdf p.8",
+                "retrieval_mode": "hybrid",
+                "retrieved_chunk_ids": "A::p8::c0;A::p8::c1",
+                "error": "",
+                "grade": "",
+                "notes": "",
+            },
+            {
+                "id": "Q3",
+                "type": "numeric",
+                "question": "What was profit?",
+                "expected_answer": "20 crore",
+                "answerable": True,
+                "model_answer": "profit was\n20 crore [1].",
+                "refused": False,
+                "uncited": False,
+                "cited_sources": "B.pdf p.2",
+                "retrieval_mode": "hybrid",
+                "retrieved_chunk_ids": "B::p2::c0",
+                "error": "",
+                "grade": "",
+                "notes": "",
+            },
+        ],
+        new_csv,
+    )
+
+    dense_calls: list[str] = []
+
+    def fake_dense_search(question: str, k: int = 5) -> list[dict]:
+        dense_calls.append(question)
+        return [{"chunk_id": "A::p1::c0"}, {"chunk_id": "A::p5::c0"}]
+
+    report = evaluate.compare_answers(old_csv, new_csv, dense_search_fn=fake_dense_search)
+
+    assert dense_calls == ["What was revenue?"]
+    assert "(a) Retrieval CHANGED (1):" in report
+    assert "Q1: What was revenue?" in report
+    assert "old grade=wrong" in report
+    assert "gained_chunks=['A::p5::c1'] | lost_chunks=['A::p1::c0']" in report
+    assert "RE-GRADE THESE: Q1" in report
+    assert "(b) LLM wording noise (same retrieval, different text) (1):" in report
+    assert "  Q2" in report
+    assert "(c) Identical: 1" in report
+
+
+def test_save_run_and_answer_rows_record_retrieval_mode_and_chunk_ids(
+    tmp_path: Path,
+) -> None:
+    questions = _sample_questions()[:1]
+    r_rows = [
+        {
+            "id": "Q1",
+            "type": "numeric",
+            "doc": "A.pdf",
+            "question": "What was revenue?",
+            "answerable": True,
+            "page_rank": 1,
+            "chunk_rank": 1,
+            "top1_score": 0.9,
+            "top1_doc": "A.pdf",
+            "top1_page": 5,
+        }
+    ]
+    r_summary = evaluate.summarize_retrieval(r_rows)
+    a_rows = evaluate.run_answer_eval(
+        questions,
+        pipeline_fn=lambda q: {
+            "answer": "100 crore [1].",
+            "refused": False,
+            "uncited": False,
+            "sources": [{"doc": "A.pdf", "page": 5}],
+            "retrieval_mode": "hybrid",
+            "retrieved_chunk_ids": ["A::p5::c0", "A::p5::c1"],
+            "latency_ms": {"retrieval": 5.0, "llm": 50.0, "total": 55.0},
+        },
+        delay_seconds=0,
+        retrieval_mode="hybrid",
+    )
+    saved = evaluate.save_run(
+        r_rows,
+        r_summary,
+        answer_rows=a_rows,
+        answer_summary=evaluate.summarize_answers(a_rows),
+        results_dir=tmp_path,
+        timestamp="20261219-120000",
+        retrieval_mode="hybrid",
+    )
+
+    loaded = evaluate.load_answers_csv(saved["answers_csv"])
+    assert loaded[0]["retrieval_mode"] == "hybrid"
+    assert loaded[0]["retrieved_chunk_ids"] == "A::p5::c0;A::p5::c1"
+    summary_json = json.loads(saved["summary_json"].read_text(encoding="utf-8"))
+    assert summary_json["config"]["RETRIEVAL_MODE"] == "hybrid"

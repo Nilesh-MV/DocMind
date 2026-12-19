@@ -4,7 +4,7 @@ import faiss
 import numpy as np
 import pytest
 
-from docmind import config, experiments, retrieval
+from docmind import config, embeddings, experiments, retrieval, store
 
 
 def test_tokenize_keeps_numbers_and_codes_drops_stopwords_and_strips_plurals() -> None:
@@ -133,3 +133,97 @@ def test_bm25_and_hybrid_search_return_standard_format_without_touching_index_di
     assert {
         p.name: p.stat().st_mtime_ns for p in config.INDEX_DIR.iterdir()
     } == index_mtimes_before
+
+
+def test_get_search_fn_dense_hybrid_caching_and_invalid_mode(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    assert retrieval.get_search_fn("dense") is store.search
+
+    with pytest.raises(ValueError, match="dense.*hybrid"):
+        retrieval.get_search_fn("invalid_mode")
+
+    chunks = [
+        {
+            "doc": "DMART Annual Report 2026.pdf",
+            "page": 5,
+            "chunk_id": "DMART::p5::c0",
+            "text": "DMart operated 500 stores.",
+        },
+        {
+            "doc": "TRENT Annual Report 2026.pdf",
+            "page": 127,
+            "chunk_id": "TRENT::p127::c0",
+            "text": "Trent total income was 20,075.87 crore.",
+        },
+        {
+            "doc": "NYKAA Annual Report 2026.pdf",
+            "page": 10,
+            "chunk_id": "NYKAA::p10::c0",
+            "text": "Nykaa beauty stores expanded.",
+        },
+        {
+            "doc": "NYKAA Annual Report 2026.pdf",
+            "page": 12,
+            "chunk_id": "NYKAA::p12::c0",
+            "text": "Annual board meeting notes.",
+        },
+    ]
+    index = faiss.IndexFlatIP(4)
+    index.add(
+        np.array(
+            [
+                [1.0, 0.0, 0.0, 0.0],
+                [0.5, 0.5, 0.0, 0.0],
+                [0.0, 1.0, 0.0, 0.0],
+                [0.0, 0.0, 1.0, 0.0],
+            ],
+            dtype=np.float32,
+        )
+    )
+
+    load_calls = 0
+    bm25_calls = 0
+    seen_use_prefix: list[bool] = []
+    real_build_bm25 = retrieval.build_bm25
+
+    def fake_load_index(index_dir=None):
+        nonlocal load_calls
+        load_calls += 1
+        return index, chunks, {"use_company_prefix": False}
+
+    def counted_build_bm25(target_chunks: list[dict], use_prefix: bool = True):
+        nonlocal bm25_calls
+        bm25_calls += 1
+        seen_use_prefix.append(use_prefix)
+        return real_build_bm25(target_chunks, use_prefix=use_prefix)
+
+    monkeypatch.setattr(store, "load_index", fake_load_index)
+    monkeypatch.setattr(retrieval, "build_bm25", counted_build_bm25)
+    monkeypatch.setattr(
+        embeddings,
+        "embed_query",
+        lambda _: np.array([[1.0, 0.0, 0.0, 0.0]], dtype=np.float32),
+    )
+
+    search_a = retrieval.get_search_fn("hybrid")
+    search_b = retrieval.get_search_fn("hybrid")
+    assert load_calls == 1
+    assert bm25_calls == 1
+    assert seen_use_prefix == [False]
+
+    hits = search_a("Trent total income 20,075.87", k=2)
+    hits_2 = search_b("DMart 500 stores", k=2)
+    assert bm25_calls == 1
+    assert [h["chunk_id"] for h in hits] == ["TRENT::p127::c0", "DMART::p5::c0"]
+    assert hits_2[0]["chunk_id"] == "DMART::p5::c0"
+    assert set(hits[0].keys()) == {
+        "doc",
+        "page",
+        "chunk_id",
+        "text",
+        "score",
+        "dense_score",
+        "bm25_score",
+        "rank",
+    }

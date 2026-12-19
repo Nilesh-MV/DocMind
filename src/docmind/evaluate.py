@@ -10,7 +10,7 @@ import re
 import time
 from typing import Callable
 
-from docmind import config, generate, pipeline, store
+from docmind import config, generate, pipeline, retrieval, store
 
 _DEFAULT_QUESTIONS_PATH = config.PROJECT_ROOT / "eval" / "questions.json"
 _DEFAULT_RESULTS_DIR = config.PROJECT_ROOT / "eval" / "results"
@@ -207,6 +207,26 @@ def validate_resume_models(resume_rows: list[dict], current_model: str) -> None:
             )
 
 
+def validate_resume_retrieval_mode(
+    resume_rows: list[dict],
+    current_mode: str,
+) -> None:
+    """Refuse resuming when any finished row used a different retrieval mode."""
+    normalized_current = config.validate_retrieval_mode(current_mode)
+    for idx, row in enumerate(resume_rows, start=1):
+        if not _is_finished_row(row):
+            continue
+        raw_mode = str(row.get("retrieval_mode") or "").strip().lower()
+        # Blank or missing retrieval_mode in pre-Step-11 CSVs counts as dense.
+        row_mode = raw_mode if raw_mode else "dense"
+        if row_mode != normalized_current:
+            row_id = row.get("id") or f"row {idx}"
+            raise ValueError(
+                f"Cannot resume: {row_id} used retrieval_mode={row_mode!r}, "
+                f"but current retrieval mode is {normalized_current!r}. Start a new run instead."
+            )
+
+
 def _format_retry_hm(delay_seconds: float | None) -> str:
     """Format seconds into 'Hh Mm' for human-readable quota summaries."""
     if delay_seconds is None:
@@ -256,12 +276,25 @@ def _merge_ordered_rows(
     return ordered
 
 
-def _build_answer_row(q: dict, res: dict, prior: dict | None = None) -> dict:
+def _build_answer_row(
+    q: dict,
+    res: dict,
+    prior: dict | None = None,
+    retrieval_mode: str | None = None,
+) -> dict:
     """Build a single answer-evaluation row dict, preserving any existing review fields."""
     lat = res["latency_ms"]
     cited = "; ".join(
         f"{src['doc']} p.{src['page']}" for src in res.get("sources", [])
     )
+    chunk_ids = res.get("retrieved_chunk_ids")
+    if chunk_ids is None:
+        chunk_ids = [
+            c.get("chunk_id", "")
+            for c in res.get("retrieved", [])
+            if c.get("chunk_id")
+        ]
+    mode = res.get("retrieval_mode") or retrieval_mode or config.RETRIEVAL_MODE
     return {
         "id": q["id"],
         "type": q["type"],
@@ -272,6 +305,8 @@ def _build_answer_row(q: dict, res: dict, prior: dict | None = None) -> dict:
         "refused": bool(res["refused"]),
         "uncited": bool(res["uncited"]),
         "cited_sources": cited,
+        "retrieval_mode": mode,
+        "retrieved_chunk_ids": ";".join(chunk_ids),
         "latency_retrieval_ms": lat["retrieval"],
         "latency_llm_ms": lat["llm"],
         "latency_total_ms": lat["total"],
@@ -283,7 +318,12 @@ def _build_answer_row(q: dict, res: dict, prior: dict | None = None) -> dict:
     }
 
 
-def _build_error_row(q: dict, exc: Exception, prior: dict | None = None) -> dict:
+def _build_error_row(
+    q: dict,
+    exc: Exception,
+    prior: dict | None = None,
+    retrieval_mode: str | None = None,
+) -> dict:
     """Build an error row dict when a single question fails, saving full error text."""
     full_err = str(exc)
     short_err = full_err.splitlines()[0] if full_err else type(exc).__name__
@@ -297,6 +337,8 @@ def _build_error_row(q: dict, exc: Exception, prior: dict | None = None) -> dict
         "refused": False,
         "uncited": False,
         "cited_sources": "",
+        "retrieval_mode": retrieval_mode or config.RETRIEVAL_MODE,
+        "retrieved_chunk_ids": "",
         "latency_retrieval_ms": None,
         "latency_llm_ms": None,
         "latency_total_ms": None,
@@ -329,6 +371,7 @@ def _run_answer_loop(
     resume_rows: list[dict] | None = None,
     max_requests: int | None = None,
     sleep_fn: Callable[[float], None] = time.sleep,
+    retrieval_mode: str | None = None,
 ) -> tuple[list[dict], bool]:
     """Run the QA pipeline per question with quota stops, max-requests cap, and Ctrl+C resume."""
     total = len(questions)
@@ -364,7 +407,9 @@ def _run_answer_loop(
             requests_made += 1
             try:
                 res = pipeline_fn(q["question"])
-                row = _build_answer_row(q, res, prior=prior)
+                row = _build_answer_row(
+                    q, res, prior=prior, retrieval_mode=retrieval_mode
+                )
                 consecutive_per_min = 0
                 total_s = float(row["latency_total_ms"]) / 1000.0
                 refused_str = "yes" if row["refused"] else "no"
@@ -377,7 +422,9 @@ def _run_answer_loop(
             except KeyboardInterrupt:
                 raise
             except generate.QuotaExceededError as exc:
-                row = _build_error_row(q, exc, prior=prior)
+                row = _build_error_row(
+                    q, exc, prior=prior, retrieval_mode=retrieval_mode
+                )
                 current_by_id[qid] = row
                 ordered = _merge_ordered_rows(questions, current_by_id, existing_by_id)
                 _flush_progress(ordered, out_path, on_row, last_row=row)
@@ -414,7 +461,9 @@ def _run_answer_loop(
             except Exception as exc:
                 # Record non-quota failures per row instead of aborting the batch.
                 consecutive_per_min = 0
-                row = _build_error_row(q, exc, prior=prior)
+                row = _build_error_row(
+                    q, exc, prior=prior, retrieval_mode=retrieval_mode
+                )
                 print(f"[{idx}/{total}] {qid} | ERROR: {row['error'][:120]}", flush=True)
 
             current_by_id[qid] = row
@@ -463,6 +512,7 @@ def run_answer_eval(
     resume_rows: list[dict] | None = None,
     max_requests: int | None = None,
     sleep_fn: Callable[[float], None] = time.sleep,
+    retrieval_mode: str | None = None,
 ) -> list[dict]:
     """Run the QA pipeline per question with quota safety, progress, and resume support."""
     rows, _ = _run_answer_loop(
@@ -474,6 +524,7 @@ def run_answer_eval(
         resume_rows=resume_rows,
         max_requests=max_requests,
         sleep_fn=sleep_fn,
+        retrieval_mode=retrieval_mode,
     )
     return rows
 
@@ -563,6 +614,8 @@ _ANSWER_FIELDS = [
     "refused",
     "uncited",
     "cited_sources",
+    "retrieval_mode",
+    "retrieved_chunk_ids",
     "latency_retrieval_ms",
     "latency_llm_ms",
     "latency_total_ms",
@@ -593,6 +646,7 @@ def save_run(
     results_dir: str | Path = _DEFAULT_RESULTS_DIR,
     timestamp: str | None = None,
     answers_path: str | Path | None = None,
+    retrieval_mode: str | None = None,
 ) -> dict[str, Path]:
     """Save retrieval CSV, optional answers CSV, and summary JSON (without secrets)."""
     out_dir = Path(results_dir)
@@ -620,6 +674,7 @@ def save_run(
             "TOP_K": config.TOP_K,
             "EMBEDDING_MODEL": config.EMBEDDING_MODEL,
             "USE_COMPANY_PREFIX": config.USE_COMPANY_PREFIX,
+            "RETRIEVAL_MODE": retrieval_mode or config.RETRIEVAL_MODE,
             "LLM_MODEL": config.LLM_MODEL,
         },
         "retrieval": retrieval_summary,
@@ -846,6 +901,100 @@ def format_miss_analysis(
     return "\n".join(sections + ["", "\n".join(table_lines)])
 
 
+def _parse_chunk_ids(raw: object, limit: int = 5) -> list[str]:
+    """Parse semicolon-separated chunk IDs from an answers CSV column."""
+    return [cid.strip() for cid in str(raw or "").split(";") if cid.strip()][:limit]
+
+
+def _norm_answer_text(text: object) -> str:
+    """Normalize whitespace and case so wording-only diffs can be detected."""
+    return re.sub(r"\s+", " ", str(text or "")).strip().lower()
+
+
+def compare_answers(
+    old_csv_path: str | Path,
+    new_csv_path: str | Path,
+    dense_search_fn: Callable[..., list[dict]] | None = None,
+) -> str:
+    """Compare old vs new _answers.csv by top-5 chunk IDs and normalized answer text."""
+    old_rows = load_answers_csv(old_csv_path)
+    new_rows = load_answers_csv(new_csv_path)
+    old_by_id = {row["id"]: row for row in old_rows if row.get("id")}
+
+    changed_items: list[dict] = []
+    wording_noise_ids: list[str] = []
+    identical_count = 0
+
+    for new_row in new_rows:
+        qid = new_row.get("id")
+        if not qid or qid not in old_by_id:
+            continue
+        old_row = old_by_id[qid]
+
+        old_ids = _parse_chunk_ids(old_row.get("retrieved_chunk_ids"), limit=5)
+        if not old_ids:
+            # Old pre-Step-11 CSVs lack chunk IDs, so recover dense top-5 cheaply.
+            active_dense = dense_search_fn if dense_search_fn is not None else store.search
+            old_ids = [
+                h["chunk_id"]
+                for h in active_dense(old_row.get("question", ""), k=5)[:5]
+                if h.get("chunk_id")
+            ]
+        new_ids = _parse_chunk_ids(new_row.get("retrieved_chunk_ids"), limit=5)
+
+        if old_ids != new_ids:
+            old_set = set(old_ids)
+            new_set = set(new_ids)
+            changed_items.append(
+                {
+                    "id": qid,
+                    "question": new_row.get("question") or old_row.get("question") or "",
+                    "old_answer": str(old_row.get("model_answer") or "")[:200],
+                    "new_answer": str(new_row.get("model_answer") or "")[:200],
+                    "old_refused": _as_bool(old_row.get("refused")),
+                    "new_refused": _as_bool(new_row.get("refused")),
+                    "old_grade": str(old_row.get("grade") or "").strip(),
+                    "gained": [cid for cid in new_ids if cid not in old_set],
+                    "lost": [cid for cid in old_ids if cid not in new_set],
+                }
+            )
+        elif _norm_answer_text(old_row.get("model_answer")) != _norm_answer_text(
+            new_row.get("model_answer")
+        ):
+            wording_noise_ids.append(qid)
+        else:
+            identical_count += 1
+
+    regrade_ids = [item["id"] for item in changed_items]
+    lines = [
+        "=" * 80,
+        f"COMPARE ANSWERS: {Path(old_csv_path).name} -> {Path(new_csv_path).name}",
+        "=" * 80,
+        f"(a) Retrieval CHANGED ({len(changed_items)}):",
+    ]
+    if not changed_items:
+        lines.append("  (none)")
+    else:
+        for item in changed_items:
+            lines.append(f"  {item['id']}: {item['question']}")
+            lines.append(f"    old refused={item['old_refused']} | answer={item['old_answer']}")
+            lines.append(f"    new refused={item['new_refused']} | answer={item['new_answer']}")
+            if item["old_grade"]:
+                lines.append(f"    old grade={item['old_grade']}")
+            lines.append(f"    gained_chunks={item['gained']} | lost_chunks={item['lost']}")
+    lines.append(
+        "RE-GRADE THESE: " + (", ".join(regrade_ids) if regrade_ids else "(none)")
+    )
+
+    lines.append("")
+    lines.append(f"(b) LLM wording noise (same retrieval, different text) ({len(wording_noise_ids)}):")
+    lines.append("  " + (", ".join(wording_noise_ids) if wording_noise_ids else "(none)"))
+
+    lines.append("")
+    lines.append(f"(c) Identical: {identical_count}")
+    return "\n".join(lines)
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description="Evaluate DocMind retrieval and answers.")
     parser.add_argument("--with-llm", action="store_true", help="Also evaluate LLM answers.")
@@ -884,11 +1033,32 @@ def main() -> None:
         default=None,
         help="Path to an existing _answers.csv file to resume.",
     )
+    parser.add_argument(
+        "--retrieval",
+        choices=config.ALLOWED_RETRIEVAL_MODES,
+        default=None,
+        help="Override RETRIEVAL_MODE for this run only (dense or hybrid).",
+    )
+    parser.add_argument(
+        "--compare-answers",
+        nargs=2,
+        metavar=("OLD_CSV", "NEW_CSV"),
+        default=None,
+        help="Compare two _answers.csv files by top-5 retrieved chunk IDs and answers.",
+    )
     args = parser.parse_args()
 
     if args.score:
         score_graded(args.score)
         return
+
+    if args.compare_answers:
+        print(compare_answers(args.compare_answers[0], args.compare_answers[1]))
+        return
+
+    active_retrieval_mode = config.validate_retrieval_mode(
+        args.retrieval if args.retrieval is not None else config.RETRIEVAL_MODE
+    )
 
     try:
         store.load_index()
@@ -898,12 +1068,28 @@ def main() -> None:
 
     questions = load_questions()
     if args.show_misses:
-        print(format_miss_analysis(questions, k=args.k))
+        if active_retrieval_mode == "dense":
+            print(format_miss_analysis(questions, k=args.k))
+        else:
+            print(
+                format_miss_analysis(
+                    questions,
+                    search_fn=retrieval.get_search_fn(active_retrieval_mode),
+                    k=args.k,
+                )
+            )
         return
 
     stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
 
-    retrieval_rows = run_retrieval_eval(questions, k=args.k)
+    if active_retrieval_mode == "dense":
+        retrieval_rows = run_retrieval_eval(questions, k=args.k)
+    else:
+        retrieval_rows = run_retrieval_eval(
+            questions,
+            search_fn=retrieval.get_search_fn(active_retrieval_mode),
+            k=args.k,
+        )
     retrieval_summary = summarize_retrieval(retrieval_rows)
     _print_retrieval_summary(retrieval_summary)
 
@@ -917,7 +1103,12 @@ def main() -> None:
             current_model = config.require_llm_model()
         except RuntimeError as exc:
             print(exc)
-            save_run(retrieval_rows, retrieval_summary, timestamp=stamp)
+            save_run(
+                retrieval_rows,
+                retrieval_summary,
+                timestamp=stamp,
+                retrieval_mode=active_retrieval_mode,
+            )
             return
 
         resume_rows: list[dict] = []
@@ -929,19 +1120,32 @@ def main() -> None:
             resume_rows = load_answers_csv(answers_csv_path)
             try:
                 validate_resume_models(resume_rows, current_model)
+                validate_resume_retrieval_mode(resume_rows, active_retrieval_mode)
             except ValueError as exc:
                 print(exc)
                 return
         else:
             answers_csv_path = _DEFAULT_RESULTS_DIR / f"{stamp}_answers.csv"
 
+        answer_pipeline_fn: Callable[[str], dict] = (
+            pipeline.answer_question
+            if args.retrieval is None
+            else (
+                lambda q_text: pipeline.answer_question(
+                    q_text, retrieval_mode=active_retrieval_mode
+                )
+            )
+        )
+
         print(f"\nSaving answers to: {answers_csv_path}", flush=True)
         answer_rows, interrupted = _run_answer_loop(
             questions,
+            pipeline_fn=answer_pipeline_fn,
             delay_seconds=args.delay,
             output_path=answers_csv_path,
             resume_rows=resume_rows,
             max_requests=args.max_requests,
+            retrieval_mode=active_retrieval_mode,
         )
         if interrupted:
             return
@@ -957,6 +1161,7 @@ def main() -> None:
         answer_summary=answer_summary,
         timestamp=stamp,
         answers_path=answers_csv_path,
+        retrieval_mode=active_retrieval_mode,
     )
     print("\nSaved evaluation artifacts:")
     for key, path in saved.items():

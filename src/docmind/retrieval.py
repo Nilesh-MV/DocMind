@@ -119,14 +119,15 @@ def hybrid_search_in_memory(
     bm25: BM25Okapi,
     query: str,
     k: int = config.TOP_K,
-    embed_fn: Callable[[str], np.ndarray] = embeddings.embed_query,
+    embed_fn: Callable[[str], np.ndarray] | None = None,
 ) -> list[dict]:
     """Fuse top-50 dense and top-50 BM25 candidates via RRF and return the top-k chunks."""
     if k <= 0 or not chunks:
         return []
 
+    active_embed_fn = embed_fn if embed_fn is not None else embeddings.embed_query
     dense_hits = store.search_in_memory(
-        index, chunks, query, k=_CANDIDATE_DEPTH, embed_fn=embed_fn
+        index, chunks, query, k=_CANDIDATE_DEPTH, embed_fn=active_embed_fn
     )
     bm25_hits = bm25_search_in_memory(bm25, chunks, query, k=_CANDIDATE_DEPTH)
 
@@ -159,3 +160,40 @@ def hybrid_search_in_memory(
             }
         )
     return results
+
+
+# Cache (index, chunks, bm25) keyed by index dir, embedding model, and loader/builder
+# callables so production runs load/build once while isolated test fakes stay clean.
+_HYBRID_CACHE: dict[tuple, tuple[faiss.Index, list[dict], BM25Okapi]] = {}
+
+
+def _get_hybrid_state() -> tuple[faiss.Index, list[dict], BM25Okapi]:
+    """Load saved index/chunks once and build BM25 using meta.json's use_company_prefix."""
+    cache_key = (
+        str(config.INDEX_DIR),
+        config.EMBEDDING_MODEL,
+        store.load_index,
+        build_bm25,
+    )
+    if cache_key not in _HYBRID_CACHE:
+        index, chunks, meta = store.load_index()
+        use_prefix = bool(meta.get("use_company_prefix", True))
+        bm25 = build_bm25(chunks, use_prefix=use_prefix)
+        _HYBRID_CACHE[cache_key] = (index, chunks, bm25)
+    return _HYBRID_CACHE[cache_key]
+
+
+def get_search_fn(mode: str | None = None) -> Callable[..., list[dict]]:
+    """Return store.search for 'dense', or a cached RRF hybrid search closure for 'hybrid'."""
+    resolved_mode = config.validate_retrieval_mode(
+        mode if mode is not None else config.RETRIEVAL_MODE
+    )
+    if resolved_mode == "dense":
+        return store.search
+
+    index, chunks, bm25 = _get_hybrid_state()
+
+    def _hybrid_search(query: str, k: int = config.TOP_K) -> list[dict]:
+        return hybrid_search_in_memory(index, chunks, bm25, query, k=k)
+
+    return _hybrid_search

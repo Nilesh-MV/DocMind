@@ -36,3 +36,23 @@ def guard_eval_results_dir():
             "Test session modified eval/results/: "
             f"added={added}, removed={removed}, changed={changed}"
         )
+
+
+@pytest.fixture(autouse=True)
+def block_real_llm_calls(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Prevent real Gemini calls during tests unless a fake client or fake call_llm is used."""
+    from docmind import config, generate
+
+    real_call_llm = generate.call_llm
+
+    def _guarded_call_llm(prompt: str, client=None, *args, **kwargs):
+        if client is None:
+            raise AssertionError("A test tried to call the real LLM")
+        return real_call_llm(prompt, client, *args, **kwargs)
+
+    def _blocked_genai_client(*args, **kwargs):
+        raise AssertionError("A test tried to call the real LLM")
+
+    monkeypatch.setattr(generate, "call_llm", _guarded_call_llm)
+    monkeypatch.setattr(generate.genai, "Client", _blocked_genai_client)
+    monkeypatch.setattr(config, "LLM_API_KEY", None)

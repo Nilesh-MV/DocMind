@@ -155,30 +155,30 @@ def test_streamlit_app_smoke_with_fakes(
     import streamlit as st
 
     st.cache_resource.clear()
+    st.cache_data.clear()
     app_path = config.PROJECT_ROOT / "app" / "streamlit_app.py"
     at = AppTest.from_file(str(app_path))
     at.run(timeout=10)
     assert not at.exception
     assert warmup_queries == ["warmup"]
     assert any(
-        "Tip: name the company for the best results." in cap.value
+        "Tip: name the company." in cap.value
         for cap in at.caption
     )
 
-    at.text_input(key="question_input").input("How many stores does DMart operate?")
-    # Last button is the form submit button ("Ask").
-    at.button[-1].click().run(timeout=10)
+    at.chat_input[0].set_value("How many stores does DMart operate?").run(timeout=10)
     assert not at.exception
 
-    success_texts = [elem.value for elem in at.success]
-    assert any("DMart operates 500 stores [1]." in text for text in success_texts)
+    md_texts = [elem.value for elem in at.markdown]
+    assert any("DMart operates 500 stores [1]." in text for text in md_texts)
+    assert any("Answered with sources" in text for text in md_texts)
 
     expander_labels = [exp.label for exp in at.expander]
     assert any("DMART Annual Report 2026.pdf, PDF page 5" in label for label in expander_labels)
     # Ensure the fake key never renders in any visible element.
     rendered_text = " ".join(
         [str(e.value) for e in at.markdown]
-        + [str(e.value) for e in at.success]
+        + [str(e.value) for e in at.text]
         + [str(e.value) for e in at.sidebar.markdown]
     )
     assert "FAKE-KEY-123" not in rendered_text
@@ -224,18 +224,16 @@ def test_streamlit_app_refused_state_shows_helpful_info_notice(
     import streamlit as st
 
     st.cache_resource.clear()
+    st.cache_data.clear()
     app_path = config.PROJECT_ROOT / "app" / "streamlit_app.py"
     at = AppTest.from_file(str(app_path))
     at.run(timeout=10)
 
-    at.text_input(key="question_input").input("What is the CEO's favourite colour?")
-    at.button[-1].click().run(timeout=10)
+    at.chat_input[0].set_value("What is the CEO's favourite colour?").run(timeout=10)
     assert not at.exception
 
+    md_texts = [elem.value for elem in at.markdown]
     info_texts = [elem.value for elem in at.info]
-    assert any(
-        "No answer found in the passages I retrieved" in text
-        and "Try naming the company (DMart, Nykaa or Trent)" in text
-        for text in info_texts
-    )
+    assert any("No answer found in the passages I retrieved" in text for text in md_texts)
+    assert any("Try naming the company (DMart, Nykaa or Trent)" in text for text in info_texts)
     assert len(at.error) == 0

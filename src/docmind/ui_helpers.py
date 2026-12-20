@@ -1,10 +1,37 @@
-"""Pure UI formatting, validation, and error-mapping helpers (no Streamlit imports)."""
+"""Pure UI formatting, validation, sanitization, and palette helpers (no Streamlit imports)."""
+
+from pathlib import Path
+import re
 
 from google.genai import errors
 import httpx
 import httpx2
 
 from docmind import generate
+
+PALETTE: dict[str, str] = {
+    "background": "#0B0F1A",
+    "surface": "#111827",
+    "surface_2": "#182036",
+    "border": "#263049",
+    "text": "#E8ECF6",
+    "muted": "#9AA3BC",
+    "accent_start": "#6366F1",
+    "accent_end": "#22D3EE",
+    "success": "#34D399",
+    "info": "#60A5FA",
+    "warning": "#FBBF24",
+    "error": "#F87171",
+    "dmart": "#2DD4BF",
+    "nykaa": "#F472B6",
+    "trent": "#C084FC",
+}
+
+COMPANY_DOTS: dict[str, tuple[str, str]] = {
+    "DMART": ("DMart", PALETTE["dmart"]),
+    "NYKAA": ("Nykaa", PALETTE["nykaa"]),
+    "TRENT": ("Trent", PALETTE["trent"]),
+}
 
 SAMPLE_QUESTIONS: list[str] = [
     "How many stores does DMart operate?",
@@ -13,12 +40,59 @@ SAMPLE_QUESTIONS: list[str] = [
     "What is the CEO's favourite colour?",
 ]
 
+SAMPLE_QUESTIONS_META: list[dict[str, str]] = [
+    {"question": SAMPLE_QUESTIONS[0], "label": "Count"},
+    {"question": SAMPLE_QUESTIONS[1], "label": "Table number"},
+    {"question": SAMPLE_QUESTIONS[2], "label": "Name"},
+    {"question": SAMPLE_QUESTIONS[3], "label": "Should be refused"},
+]
+
+# from eval/results/20261219-173926 graded run, update after any re-evaluation
+EVAL_SUMMARY: dict[str, object] = {
+    "total": 30,
+    "correct": 25,
+    "partial": 2,
+    "wrong": 3,
+    "hallucinated": 0,
+    "text": (
+        "On my 30 test questions: 25 correct, 2 partly correct, "
+        "3 wrong, none invented. Numbers in tables are the weak spot."
+    ),
+}
+
 REFUSED_TITLE = "No answer found in the passages I retrieved"
 REFUSED_BODY = (
     "The reports may not contain this, or my search may have missed it. "
     "Try naming the company (DMart, Nykaa or Trent), rephrasing the question, "
     "or check the PDF."
 )
+
+_MD_IMAGE_RE = re.compile(r"!\[[^\]]*\]\([^)]*\)")
+_MD_LINK_RE = re.compile(r"\[([^\]]*)\]\([^)]*\)")
+
+
+def sanitize_answer(text: str) -> str:
+    """Remove markdown images, flatten [text](url) links to text, and escape < and >."""
+    cleaned = _MD_IMAGE_RE.sub("", text)
+    cleaned = _MD_LINK_RE.sub(r"\1", cleaned)
+    return cleaned.replace("<", "&lt;").replace(">", "&gt;")
+
+
+def citation_numbers(result: dict) -> dict[str, int]:
+    """Return {chunk_id: n} mapping each retrieved chunk to its 1-based [n] position."""
+    mapping: dict[str, int] = {}
+    for idx, chunk in enumerate(result.get("retrieved") or [], start=1):
+        cid = chunk.get("chunk_id")
+        if cid and cid not in mapping:
+            mapping[cid] = idx
+    return mapping
+
+
+def company_dot_info(doc: str) -> tuple[str, str]:
+    """Return (short_name, hex_color) strictly from the fixed company allowlist."""
+    stem = Path(doc).stem
+    first_word = stem.split()[0].upper() if stem.split() else ""
+    return COMPANY_DOTS.get(first_word, ("Report", PALETTE["muted"]))
 
 
 def format_refused_notice() -> str:

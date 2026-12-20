@@ -23,6 +23,7 @@ def _resolve_path(env_var: str, default_relative: str) -> Path:
 
 PDF_DIR: Path = _resolve_path("PDF_DIR", "data/pdfs")
 INDEX_DIR: Path = _resolve_path("INDEX_DIR", "data/index")
+LOG_DIR: Path = _resolve_path("LOG_DIR", "logs")
 
 CHUNK_SIZE: int = int(os.getenv("CHUNK_SIZE", "600"))
 CHUNK_OVERLAP: int = int(os.getenv("CHUNK_OVERLAP", "100"))
@@ -85,6 +86,11 @@ LLM_MODEL: str | None = os.getenv("LLM_MODEL")
 LLM_TIMEOUT_SECONDS: int = int(os.getenv("LLM_TIMEOUT_SECONDS", "60"))
 LLM_MAX_RETRIES: int = int(os.getenv("LLM_MAX_RETRIES", "3"))
 LLM_API_KEY: str | None = os.getenv("LLM_API_KEY")
+
+# FastAPI server defaults (bind locally by default because there is no auth yet).
+API_HOST: str = os.getenv("API_HOST", "127.0.0.1")
+API_PORT: int = int(os.getenv("API_PORT", "8000"))
+MAX_QUESTION_CHARS: int = int(os.getenv("MAX_QUESTION_CHARS", "500"))
 
 _PLACEHOLDER_API_KEY = "your_api_key_here"
 

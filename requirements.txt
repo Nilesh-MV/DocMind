@@ -7,4 +7,5 @@ google-genai
 rank-bm25
 fastapi
 uvicorn
+httpx
 streamlit

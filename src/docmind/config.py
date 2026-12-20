@@ -43,7 +43,7 @@ def validate_retrieval_mode(mode: str | None) -> str:
     return normalized
 
 
-RETRIEVAL_MODE: str = validate_retrieval_mode(os.getenv("RETRIEVAL_MODE", "dense"))
+RETRIEVAL_MODE: str = validate_retrieval_mode(os.getenv("RETRIEVAL_MODE", "hybrid"))
 
 EMBEDDING_MODEL: str = os.getenv(
     "EMBEDDING_MODEL", "sentence-transformers/all-MiniLM-L6-v2"

@@ -543,10 +543,11 @@ def test_resume_refuses_different_llm_model(
     monkeypatch.setattr(config, "LLM_MODEL", "gemini-4-hydrogen")
     monkeypatch.setattr(evaluate.store, "load_index", lambda: (None, [], {}))
     monkeypatch.setattr(evaluate, "load_questions", lambda: _sample_questions()[:2])
+    monkeypatch.setattr(evaluate.retrieval, "get_search_fn", lambda mode: (lambda q, k=10: []))
     monkeypatch.setattr(
         evaluate,
         "run_retrieval_eval",
-        lambda qs, k=10: [
+        lambda qs, search_fn=None, k=10: [
             {
                 "id": q["id"],
                 "type": q["type"],

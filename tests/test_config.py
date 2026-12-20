@@ -1,5 +1,7 @@
 """Smoke tests for docmind configuration."""
 
+import importlib
+
 import pytest
 
 from docmind import config
@@ -41,3 +43,17 @@ def test_retrieval_mode_validation() -> None:
     for invalid in ("", "bm25", "semantic", None):
         with pytest.raises(ValueError, match="dense.*hybrid"):
             config.validate_retrieval_mode(invalid)
+
+
+def test_retrieval_mode_default_is_hybrid_and_dense_override_works(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    try:
+        assert config.RETRIEVAL_MODE == "hybrid"
+
+        monkeypatch.setenv("RETRIEVAL_MODE", "dense")
+        importlib.reload(config)
+        assert config.RETRIEVAL_MODE == "dense"
+    finally:
+        monkeypatch.delenv("RETRIEVAL_MODE", raising=False)
+        importlib.reload(config)

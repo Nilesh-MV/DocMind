@@ -49,9 +49,12 @@ DocMind answers questions over three FY2025-26 annual reports (DMart, Nykaa, Tre
 - Search: about 60 to 85 ms.
 - LLM: median 3.2 s (p95 13.0 s) on 16 Dec, but median 0.7 s (p95 1.0 s) on 19 Dec. The model is the same, so the difference comes from the API on the day, not from hybrid search.
 
-## 7. In my own words (write these 4 short paragraphs yourself)
+## 7. In my own words
 
-- What I built:
-- What surprised me most:
-- What still fails (see limitations.md):
-- What I would do next:
+**What I built.** DocMind answers questions about three company annual reports (DMart, Nykaa and Trent, about 900 PDF pages). It finds the most relevant passages, gives them to an AI model, and shows the answer with the file and page it came from. If the reports do not contain the answer, it says "I could not find this" instead of guessing. On my 30 test questions it refused all 7 questions it should refuse, and none of its answers was invented.
+
+**What surprised me most.** The hard part was not the AI model, it was the search. Numbers were the worst. When I asked for Nykaa's total GMV, it answered with Fashion's GMV (Rs 4,954 cr instead of Rs 19,963 cr), because the search brought back a nearby number and the model used it. The second surprise: 3 of my first 8 "misses" were mistakes in my own answer key, not in DocMind. Checking the test was as important as improving the system.
+
+**What still fails.** Of 30 questions: 25 correct, 2 partly correct, 3 wrong, 0 invented. The 3 wrong ones are Q03 (it refused although the answer was in the report), Q08 (the Fashion versus total GMV mix-up) and Q21 (hybrid search broke an answer that worked before). Tables are the weak spot, because a table can be cut in two and the numbers lose their column title and unit. With only 30 questions, all these numbers are rough.
+
+**What I would do next.** First, fix tables: keep each table row together with its column titles and unit, since that is behind most of my wrong answers. Second, handle questions that do not name a company, such as "What is the total income?", by searching each company. Then finish the API and the Streamlit page. I would add OCR later, but it only helps Trent's picture pages, and none of my wrong answers came from there.

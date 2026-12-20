@@ -146,3 +146,9 @@ def test_call_llm_does_not_retry_on_bad_key_error(
 
     assert attempts["count"] == 1
     assert sleeps == []
+
+
+def test_call_llm_without_fake_raises_assertion_error() -> None:
+    assert config.LLM_API_KEY is None
+    with pytest.raises(AssertionError, match="A test tried to call the real LLM"):
+        generate.call_llm("What was Trent's total income?")

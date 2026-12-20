@@ -17,3 +17,4 @@ data/pdfs/*.pdf
 .vscode/
 eval/results/PARTIAL_*
 logs/
+.streamlit/secrets.toml

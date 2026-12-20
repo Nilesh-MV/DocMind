@@ -15,7 +15,7 @@ import httpx
 import httpx2
 from pydantic import BaseModel, Field, field_validator
 
-from docmind import config, embeddings, generate, pipeline, retrieval, store
+from docmind import config, embeddings, generate, pipeline, retrieval, status, store
 
 logger = logging.getLogger("docmind.api")
 _LOG_LOCK = threading.Lock()
@@ -111,37 +111,6 @@ async def lifespan(_: FastAPI):
 app = FastAPI(title="DocMind API", lifespan=lifespan)
 
 
-def _check_index_health() -> tuple[bool, int | None, str | None]:
-    """Check whether index.faiss, chunks.json, and matching meta.json exist on disk."""
-    index_dir = config.INDEX_DIR
-    index_path = index_dir / "index.faiss"
-    chunks_path = index_dir / "chunks.json"
-    meta_path = index_dir / "meta.json"
-    if not (index_path.exists() and chunks_path.exists() and meta_path.exists()):
-        return False, None, None
-
-    try:
-        meta = json.loads(meta_path.read_text(encoding="utf-8"))
-    except (OSError, json.JSONDecodeError):
-        return False, None, None
-
-    if meta.get("embedding_model") != config.EMBEDDING_MODEL:
-        return False, None, None
-
-    return True, meta.get("chunk_count"), meta.get("created_at")
-
-
-def _is_llm_configured() -> tuple[bool, str | None]:
-    """Return whether LLM_API_KEY is valid (never the key itself) and configured LLM_MODEL."""
-    try:
-        config.require_api_key()
-        key_ok = True
-    except RuntimeError:
-        key_ok = False
-    model = config.LLM_MODEL.strip() if (config.LLM_MODEL and config.LLM_MODEL.strip()) else None
-    return key_ok, model
-
-
 def _write_query_log(entry: dict[str, Any]) -> None:
     """Append one JSONL record to LOG_DIR/queries.jsonl without ever failing the request."""
     try:
@@ -223,8 +192,8 @@ def _classify_error(exc: Exception) -> tuple[int, str, dict[str, str]]:
 @app.get("/health", response_model=HealthResponse)
 def health() -> HealthResponse:
     """Report index readiness and non-secret config status without loading heavy models."""
-    index_ready, n_chunks, index_built_at = _check_index_health()
-    key_ok, llm_model = _is_llm_configured()
+    index_ready, n_chunks, index_built_at = status.index_status()
+    key_ok, llm_model = status.llm_status()
     return HealthResponse(
         status="ok" if index_ready else "degraded",
         index_ready=index_ready,

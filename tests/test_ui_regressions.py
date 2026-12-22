@@ -456,20 +456,10 @@ def test_example_questions_remain_visible_and_clickable_across_turns(
     )
 
 
-def test_auto_scroll_triggers_after_each_new_answer_across_consecutive_turns(
+def test_step15g_multi_turn_earlier_questions_expander_and_newest_at_bottom(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    import streamlit.components.v1 as st_components
-
     _setup_fake_app_env(tmp_path, monkeypatch)
-    real_html = st_components.html
-    scroll_calls: list[dict] = []
-
-    def spy_html(body: str, width: int | None = None, height: int | None = None, **kwargs):
-        scroll_calls.append({"body": body, "width": width, "height": height})
-        return real_html(body, width=width, height=height, **kwargs)
-
-    monkeypatch.setattr(st_components, "html", spy_html)
 
     def fake_pipeline(q: str, k: int = 5) -> dict:
         if "quota" in q.lower():
@@ -481,49 +471,50 @@ def test_auto_scroll_triggers_after_each_new_answer_across_consecutive_turns(
     monkeypatch.setattr(pipeline, "answer_question", fake_pipeline)
     at = _new_app()
 
-    # Initial load, theme switch, and rejected short input must NOT emit auto-scroll.
-    assert scroll_calls == []
-    at.segmented_control(key="theme").set_value("Light").run(timeout=10)
-    assert scroll_calls == []
-    at.chat_input[0].set_value("hi").run(timeout=10)
-    assert scroll_calls == []
+    # Initial load: no Earlier questions expander yet.
+    assert not any(e.label.startswith("Earlier questions") for e in at.expander)
 
-    # Turn 1: demo click -> emits smooth scroll for turn 0 after response renders.
+    # Turn 1: demo click -> rendered directly (still no Earlier questions expander).
     at.button(key="sample_0").click().run(timeout=10)
     assert not at.exception
-    assert len(scroll_calls) == 1
-    assert "turnId = 0" in scroll_calls[0]["body"]
-    assert '"smooth"' in scroll_calls[0]["body"]
-    assert '[data-testid="stBottom"]' in scroll_calls[0]["body"]
-    assert '[data-testid="stChatMessage"]' in scroll_calls[0]["body"]
-    assert scroll_calls[0]["height"] == 0
-    assert scroll_calls[0]["width"] == 0
+    assert not any(e.label.startswith("Earlier questions") for e in at.expander)
+    assert len(at.chat_message) == 2
 
-    # Turn 2: typed question -> distinct turnId = 1 ensures iframe reloads and scrolls again.
-    at.chat_input[0].set_value("Second consecutive question?").run(timeout=10)
+    # Turns 2..5: earlier turns move into collapsed "Earlier questions (N)" and newest sits below.
+    turns = [
+        ("Second consecutive question?", lambda: at.chat_input[0].set_value("Second consecutive question?").run(timeout=10)),
+        ("What is the CEO's favourite colour?", lambda: at.button(key="sample_4").click().run(timeout=10)),
+        ("Trigger quota error?", lambda: at.chat_input[0].set_value("Trigger quota error?").run(timeout=10)),
+        ("Fifth consecutive question?", lambda: at.chat_input[0].set_value("Fifth consecutive question?").run(timeout=10)),
+    ]
+    for expected_earlier_count, (q_text, run_action) in enumerate(turns, start=1):
+        run_action()
+        assert not at.exception
+        earlier_exp = next(e for e in at.expander if e.label == f"Earlier questions ({expected_earlier_count})")
+        assert earlier_exp.proto.expanded is False
+        assert len(earlier_exp.chat_message) == expected_earlier_count * 2
+        assert len(at.chat_message) == (expected_earlier_count + 1) * 2
+        assert str(at.chat_message[-2].text[0].value) == q_text
+
+    # Non-turn rerun (theme switch) keeps the newest turn at the bottom and 4 earlier collapsed.
+    at.segmented_control(key="theme").set_value("Light").run(timeout=10)
     assert not at.exception
-    assert len(scroll_calls) == 2
-    assert "turnId = 1" in scroll_calls[1]["body"]
-    assert scroll_calls[1]["body"] != scroll_calls[0]["body"]
+    earlier_exp = next(e for e in at.expander if e.label == "Earlier questions (4)")
+    assert earlier_exp.proto.expanded is False
+    assert str(at.chat_message[-2].text[0].value) == "Fifth consecutive question?"
+    assert "Reply::Fifth consecutive question? [1]." in " ".join(
+        str(m.value) for m in at.chat_message[-1].markdown
+    )
 
-    # Turn 3: refused demo question ("What is the CEO's favourite colour?" is index 4) -> turnId = 2.
-    at.button(key="sample_4").click().run(timeout=10)
-    assert not at.exception
-    assert len(scroll_calls) == 3
-    assert "turnId = 2" in scroll_calls[2]["body"]
-
-    # Turn 4: pipeline error -> error card also receives turnId = 3 scroll trigger.
-    at.chat_input[0].set_value("Trigger quota error?").run(timeout=10)
-    assert not at.exception
-    assert len(scroll_calls) == 4
-    assert "turnId = 3" in scroll_calls[3]["body"]
-
-    # All 6 demo buttons remain accessible inside the collapsed expander and history holds 4 turns.
-    assert len(at.chat_message) == 8
-    try_exp = next(e for e in at.expander if e.label == "Try another question")
-    assert try_exp.proto.expanded is False
-    for idx in range(6):
-        assert at.button(key=f"sample_{idx}") is not None
+    # Turning through 12 questions respects the 10-turn cap: 9 earlier collapsed + 1 newest below.
+    for i in range(6, 13):
+        at.chat_input[0].set_value(f"Question {i}?").run(timeout=10)
+        assert not at.exception
+    capped_exp = next(e for e in at.expander if e.label == "Earlier questions (9)")
+    assert capped_exp.proto.expanded is False
+    assert len(capped_exp.chat_message) == 18
+    assert len(at.chat_message) == 20
+    assert str(at.chat_message[-2].text[0].value) == "Question 12?"
 
 
 def test_step15d_ui_polish_empty_state_expander_library_and_samples(
@@ -764,3 +755,66 @@ def test_step15e_main_safety_net_passes_through_control_flow_exceptions(
     )
     with pytest.raises(StopException):
         streamlit_app.main()
+
+
+def test_step15g_no_javascript_or_html_iframes_in_app() -> None:
+    import importlib
+    import sys
+
+    app_dir = config.PROJECT_ROOT / "app"
+    targets = [p for p in sorted(app_dir.rglob("*")) if p.is_file() and "__pycache__" not in p.parts] + [
+        config.PROJECT_ROOT / "src" / "docmind" / "ui_helpers.py"
+    ]
+    forbidden = (
+        "<script",
+        "components.html",
+        "st_components.html",
+        "st.html",
+        "st.iframe",
+        "scrollIntoView",
+        "scrollTo",
+        "streamlit.components.v1",
+    )
+
+    for file_path in targets:
+        text = file_path.read_text(encoding="utf-8")
+        lowered = text.lower()
+        for token in forbidden:
+            assert token.lower() not in lowered, f"Forbidden JS/iframe token {token!r} in {file_path}"
+
+    if str(app_dir) not in sys.path:
+        sys.path.insert(0, str(app_dir))
+    components_mod = importlib.import_module("components")
+    assert not hasattr(components_mod, "scroll_to_latest_answer")
+    assert not hasattr(components_mod, "_AUTO_SCROLL_HTML")
+
+
+def test_step15f_source_cards_timings_avatars_and_mobile(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _setup_fake_app_env(tmp_path, monkeypatch)
+    monkeypatch.setattr(
+        pipeline,
+        "answer_question",
+        lambda q, k=5: _make_result(q, "DMart operates 500 stores [1].", n_sources=1),
+    )
+
+    at = _new_app()
+    at.chat_input[0].set_value("How many stores?").run(timeout=10)
+    assert not at.exception
+
+    # Friendly report name on source card; timings appear once in process strip, not as "Timing: ...".
+    all_captions = [str(c.value) for c in at.caption] + [str(c.value) for c in at.chat_message[-1].caption]
+    assert "DMart Annual Report 2026" in all_captions
+    assert not any(c.startswith("Timing:") for c in all_captions)
+    assistant_md = " ".join(str(m.value) for m in at.chat_message[-1].markdown)
+    assert "1 Searched all reports" in assistant_md
+
+    # Avatars and mobile left-alignment selectors exist cleanly in CSS.
+    css = str(at.markdown[0].value)
+    assert '[data-testid="stChatMessageAvatarCustom"]' in css
+    assert '[data-testid="stIconMaterial"]' in css
+    assert "@media (max-width: 640px)" in css
+    mobile_section = css.split("@media (max-width: 640px)", 1)[1]
+    assert '[class*="st-key-sample_card_"]' in mobile_section
+    assert "text-align: left !important;" in mobile_section

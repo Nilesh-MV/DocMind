@@ -200,7 +200,7 @@ def _render_assistant_turn(turn: dict, theme: str) -> None:
                         cite_num=cite_num,
                         company_key=company_key,
                     )
-                    st.caption(ui_helpers.format_source_label(src))
+                    st.caption(ui_helpers.format_report_name(src["doc"]))
                     with st.expander("Show passage", key=f"src_{turn_id}_{idx}"):
                         st.text(src["text"])
 
@@ -222,27 +222,35 @@ def _render_assistant_turn(turn: dict, theme: str) -> None:
                 st.caption(f"Rank {rank}{tag}{score_part} — {ui_helpers.format_source_label(chunk)}")
                 st.text(chunk["text"])
 
-    lat = result["latency_ms"]
-    st.caption(
-        f"Timing: search {lat['retrieval'] / 1000:.2f}s | "
-        f"AI {lat['llm'] / 1000:.2f}s | "
-        f"total {lat['total'] / 1000:.2f}s"
-    )
+
+def _render_turn(turn: dict, active_theme: str) -> None:
+    """Render one completed user+assistant turn pair."""
+    with st.chat_message("user", avatar=":material/person:"):
+        st.text(turn["question"])
+    with st.chat_message("assistant", avatar=":material/auto_awesome:"):
+        _render_assistant_turn(turn, active_theme)
 
 
-def _process_and_render_new_turn(raw_question: str, active_theme: str) -> None:
-    """Validate, execute an independent query below prior turns, and render its card."""
+def _validate_incoming_question(raw_question: str | None) -> tuple[str | None, str | None]:
+    """Return (cleaned_question, warning_message) without mutating history on invalid input."""
+    if raw_question is None:
+        return None, None
     cleaned = raw_question.strip()
     if len(cleaned) < 3 or len(cleaned) > config.MAX_QUESTION_CHARS:
-        st.warning(
-            f"Please enter a question between 3 and {config.MAX_QUESTION_CHARS} characters."
+        return (
+            None,
+            f"Please enter a question between 3 and {config.MAX_QUESTION_CHARS} characters.",
         )
-        return
-
     if ui_helpers.session_limit_reached(st.session_state["query_count"]):
-        st.warning("Session limit of 20 questions reached. Reload the page to start a new session.")
-        return
+        return (
+            None,
+            "Session limit of 20 questions reached. Reload the page to start a new session.",
+        )
+    return cleaned, None
 
+
+def _process_and_render_new_turn(cleaned: str, active_theme: str) -> None:
+    """Execute one independent query at the bottom and render its card."""
     turn_id = st.session_state["turn_seq"]
     st.session_state["turn_seq"] = turn_id + 1
     st.session_state["is_processing"] = True
@@ -270,7 +278,6 @@ def _process_and_render_new_turn(raw_question: str, active_theme: str) -> None:
         loading_slot.empty()
         with loading_slot.container():
             _render_assistant_turn(turn, active_theme)
-        components.scroll_to_latest_answer(turn_id)
 
 
 def _run_app() -> None:
@@ -304,9 +311,12 @@ def _run_app() -> None:
         disabled=is_busy,
     )
     incoming_question = None if is_busy else (pending_question or chat_prompt)
+    valid_question, validation_warning = _validate_incoming_question(incoming_question)
+
+    history = st.session_state["history"][-10:]
 
     # Show the open sample grid only before the first question; afterwards collapse it.
-    if not st.session_state["history"] and incoming_question is None:
+    if not history and valid_question is None:
         _render_example_questions(disabled=is_busy)
     else:
         with st.expander("Try another question", expanded=False):
@@ -314,14 +324,23 @@ def _run_app() -> None:
 
     conversation_area = st.container()
     with conversation_area:
-        for turn in st.session_state["history"][-10:]:
-            with st.chat_message("user", avatar=":material/person:"):
-                st.text(turn["question"])
-            with st.chat_message("assistant", avatar=":material/auto_awesome:"):
-                _render_assistant_turn(turn, active_theme)
+        if validation_warning is not None:
+            st.warning(validation_warning)
 
-        if incoming_question is not None:
-            _process_and_render_new_turn(incoming_question, active_theme)
+        if valid_question is not None:
+            earlier = history[-9:]
+            if earlier:
+                with st.expander(f"Earlier questions ({len(earlier)})", expanded=False):
+                    for turn in earlier:
+                        _render_turn(turn, active_theme)
+            _process_and_render_new_turn(valid_question, active_theme)
+        elif history:
+            earlier = history[:-1]
+            if earlier:
+                with st.expander(f"Earlier questions ({len(earlier)})", expanded=False):
+                    for turn in earlier:
+                        _render_turn(turn, active_theme)
+            _render_turn(history[-1], active_theme)
 
     st.caption("Tip: name the company for the best results.")
 

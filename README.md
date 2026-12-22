@@ -4,6 +4,8 @@ DocMind is a document-grounded question-answering system for company annual repo
 
 ![DocMind answering a question in Dark mode](docs/images/answer-dark.png)
 
+**At a glance:** on my 30-question test set DocMind gave 25 correct answers, 2 partly correct and 3 wrong, with no invented answers, and it refused all 7 questions the reports cannot answer. Numbers in tables are the weak spot (see Limitations).
+
 ## Key Features
 
 - **Multi-document search:** Query the FY2025–26 annual reports of DMart (Avenue Supermarts), Nykaa (FSN E-Commerce Ventures), and Trent.
@@ -98,8 +100,8 @@ The complete analysis is available in [`docs/limitations.md`](docs/limitations.m
 - **No conversational memory.** Each query is processed independently, so follow-up questions that depend on previous answers are not supported.
 - **Company ambiguity.** Questions that do not identify a company can retrieve evidence from only one company, even when information from multiple reports may be relevant.
 - **No OCR for image-based pages.** Approximately 45 pages in the Trent report are image-based and cannot be searched reliably without OCR.
-- **Evaluation quality matters.** The initial answer key contained three mistakes that were identified and logged during verification. The small evaluation sets also limit the strength of conclusions.
-- **External API dependency.** Observed response times were approximately 1–4 seconds in my runs, but actual latency depends on network conditions and Gemini API performance.
+- **The test set is small and my answer key needed fixing.** Three of my first eight apparent retrieval misses were caused by answer-key patterns that were too narrow, and one expected answer contained a detail that is not in the PDF. All fixes are logged in `eval/CHANGELOG.md`. With so few questions, the conclusions are limited.
+- **Speed depends on the Gemini API.** Answers usually took about 1 to 4 seconds in my runs, but one run had slow outliers (the slowest took about 24 seconds) and the timings differed a lot between days.
 
 ## Getting Started
 
@@ -136,7 +138,7 @@ pip install -e .
 cp .env.example .env
 ```
 
-Edit `.env` and configure `LLM_API_KEY` and `LLM_MODEL` using the variable names supported by the project. Keep `.env` private and never commit it.
+Edit `.env` and set `LLM_API_KEY` (your Google AI Studio key) and `LLM_MODEL` (a model name from AI Studio that has a free quota; I used `gemini-3.1-flash-lite`). Keep `.env` private and never commit it.
 
 ### 4. Add the Annual Reports
 
@@ -197,7 +199,7 @@ python -m docmind.evaluate
 python -m docmind.experiments
 ```
 
-The evaluation and experiment commands measure retrieval quality without requiring live LLM calls, provided the project is configured as intended.
+`python -m docmind.evaluate` and `python -m docmind.experiments` make no LLM calls. The experiments command rebuilds the index several times in memory and takes several minutes. Run the tests after step 5, because one test needs the embedding model that step 5 downloads.
 
 To run the 30-question evaluation with Gemini:
 
@@ -246,7 +248,7 @@ The annual reports belong to their respective companies and are not included in 
 
 ## Development Process
 
-I developed DocMind incrementally, using Claude as a tutor and reviewer and Google Antigravity as a coding agent. I ran the project's tests, checked answer-key entries against the source PDFs, and reviewed experimental results before deciding which changes to keep or reject. This process helped me evaluate not just whether the application worked, but whether its retrieval and answers were supported by evidence.
+I developed DocMind incrementally, using Claude as a tutor and reviewer and Google Antigravity as a coding agent. I ran the project's tests, hand-checked a sample of the answer-key entries against the PDFs (the rest were verified by script and again while grading), and reviewed experimental results before deciding which changes to keep or reject. This process helped me evaluate not just whether the application worked, but whether its retrieval and answers were supported by evidence.
 
 ## What I Learned and What I Would Improve Next
 

@@ -1,4 +1,4 @@
-"""Design, WCAG contrast, static XSS safety, and AppTest interaction tests."""
+"""Design, dual-theme WCAG contrast, static XSS safety, and AppTest layout tests."""
 
 import ast
 import json
@@ -63,33 +63,44 @@ def _setup_fake_index(index_dir: Path) -> None:
     )
 
 
-def test_wcag_palette_contrast_ratios() -> None:
-    p = ui_helpers.PALETTE
-    bg = _hex_to_rgb(p["background"])
-    surface = _hex_to_rgb(p["surface"])
+def test_wcag_palette_contrast_ratios_for_both_themes() -> None:
+    for theme_name in ("dark", "light"):
+        p = ui_helpers.PALETTES[theme_name]
+        bg = _hex_to_rgb(p["background"])
+        surface = _hex_to_rgb(p["surface"])
 
-    text_checks = [
-        ("text on background", _hex_to_rgb(p["text"]), bg, 4.5),
-        ("text on surface", _hex_to_rgb(p["text"]), surface, 4.5),
-        ("muted on background", _hex_to_rgb(p["muted"]), bg, 4.5),
-        ("muted on surface", _hex_to_rgb(p["muted"]), surface, 4.5),
-    ]
+        text_checks = [
+            ("text on background", _hex_to_rgb(p["text"]), bg, 4.5, "text"),
+            ("text on surface", _hex_to_rgb(p["text"]), surface, 4.5, "text"),
+            ("muted on background", _hex_to_rgb(p["muted"]), bg, 4.5, "text"),
+            ("muted on surface", _hex_to_rgb(p["muted"]), surface, 4.5, "text"),
+        ]
 
-    accent_and_state_checks = []
-    for key in ("accent_start", "accent_end", "success", "info", "warning", "error"):
-        fg = _hex_to_rgb(p[key])
-        tinted_bg = _blend(fg, surface, 0.12)
-        accent_and_state_checks.append((f"{key} on 12% tint", fg, tinted_bg, 3.0))
+        pill_text_keys = ("accent_end", "success", "info", "warning", "error")
+        pill_and_decorative_checks = []
+        for key in pill_text_keys:
+            fg = _hex_to_rgb(p[key])
+            tinted_bg = _blend(fg, surface, 0.12)
+            pill_and_decorative_checks.append((f"{key} on 12% tint", fg, tinted_bg, 4.5, "text"))
 
-    rows = text_checks + accent_and_state_checks
-    print("\nWCAG Palette Contrast Table:")
-    for label, fg, bg_rgb, threshold in rows:
-        ratio = _contrast_ratio(fg, bg_rgb)
-        print(f"  {label:<24}: {ratio:5.2f}:1 (min {threshold:.1f}:1)")
-        assert ratio >= threshold, f"{label} contrast {ratio:.2f} < {threshold}"
+        accent_fg = _hex_to_rgb(p["accent_start"])
+        pill_and_decorative_checks.append(
+            ("accent_start on 12% tint", accent_fg, _blend(accent_fg, surface, 0.12), 3.0, "decorative")
+        )
+        for company_key in ("dmart", "nykaa", "trent"):
+            pill_and_decorative_checks.append(
+                (f"{company_key} dot on surface", _hex_to_rgb(p[company_key]), surface, 3.0, "decorative")
+            )
+
+        rows = text_checks + pill_and_decorative_checks
+        print(f"\nWCAG Palette Contrast Table ({theme_name}):")
+        for label, fg, bg_rgb, threshold, role in rows:
+            ratio = _contrast_ratio(fg, bg_rgb)
+            print(f"  {label:<26} [{role:<10}]: {ratio:5.2f}:1 (min {threshold:.1f}:1)")
+            assert ratio >= threshold, f"{theme_name} {label} ({role}) contrast {ratio:.2f} < {threshold}"
 
 
-def test_style_css_has_no_external_urls_or_imports() -> None:
+def test_style_css_has_no_external_urls_and_single_theme_token() -> None:
     css_path = config.PROJECT_ROOT / "app" / "style.css"
     css = css_path.read_text(encoding="utf-8")
     lowered = css.lower()
@@ -97,20 +108,20 @@ def test_style_css_has_no_external_urls_or_imports() -> None:
     assert "@import" not in lowered
     assert "http" not in lowered
     assert "url(" not in lowered
+    assert css.count("/*THEME_VARS*/") == 1
 
 
 def test_static_scan_unsafe_allow_html_confined_and_escaped() -> None:
     targets = sorted((config.PROJECT_ROOT / "app").glob("*.py")) + [
         config.PROJECT_ROOT / "src" / "docmind" / "ui_helpers.py"
     ]
-    allowed_functions = {"inject_css", "render_ui_card"}
+    allowed_functions = {"inject_css", "render_loading_skeleton", "render_ui_card"}
     seen_functions: set[str] = set()
 
     for file_path in targets:
         source = file_path.read_text(encoding="utf-8")
         tree = ast.parse(source, filename=str(file_path))
 
-        # Check every occurrence inside AST function nodes, and reject module-level occurrences.
         func_by_line: dict[int, ast.FunctionDef | ast.AsyncFunctionDef] = {}
         for node in ast.walk(tree):
             if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
@@ -129,12 +140,14 @@ def test_static_scan_unsafe_allow_html_confined_and_escaped() -> None:
             if owner.name == "render_ui_card":
                 fn_src = ast.get_source_segment(source, owner) or ""
                 assert "html.escape" in fn_src
+            if owner.name == "render_loading_skeleton":
+                assert len(owner.args.args) == 0 and len(owner.args.kwonlyargs) == 0
 
     assert seen_functions <= allowed_functions
-    assert "render_ui_card" in seen_functions
+    assert {"inject_css", "render_loading_skeleton", "render_ui_card"} == seen_functions
 
 
-def test_ui_helpers_sanitize_answer_citation_numbers_and_library_summary(
+def test_ui_helpers_sanitize_citation_process_strip_and_library_summary(
     tmp_path: Path,
 ) -> None:
     dirty = (
@@ -147,17 +160,25 @@ def test_ui_helpers_sanitize_answer_citation_numbers_and_library_summary(
     assert "[1]" in sanitized
 
     fake_result = {
+        "refused": False,
+        "uncited": False,
         "retrieved": [
             {"chunk_id": "DMART::p5::c0"},
             {"chunk_id": "NYKAA::p10::c1"},
             {"chunk_id": "TRENT::p127::c4"},
-        ]
+        ],
+        "latency_ms": {"retrieval": 50.0, "llm": 910.0, "total": 960.0},
     }
     assert ui_helpers.citation_numbers(fake_result) == {
         "DMART::p5::c0": 1,
         "NYKAA::p10::c1": 2,
         "TRENT::p127::c4": 3,
     }
+    assert ui_helpers.format_process_steps(fake_result) == [
+        "1 Searched all reports (0.05 s)",
+        "2 Picked the top 3 passages",
+        "3 Wrote an answer with citations (0.91 s)",
+    ]
 
     fake_index = tmp_path / "idx"
     fake_index.mkdir()
@@ -194,8 +215,82 @@ def test_ui_helpers_sanitize_answer_citation_numbers_and_library_summary(
     assert status.library_summary(tmp_path / "missing") == []
 
 
-def test_app_xss_sanitization_citation_match_sample_click_and_validation(
+def test_theme_switch_dark_to_light_and_back_preserves_history(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    index_dir = tmp_path / "index"
+    _setup_fake_index(index_dir)
+    monkeypatch.setattr(config, "INDEX_DIR", index_dir)
+    monkeypatch.setattr(config, "LLM_API_KEY", "FAKE-KEY-123")
+    monkeypatch.setattr(config, "LLM_MODEL", "gemini-4-hydrogen")
+    monkeypatch.setattr(retrieval, "get_search_fn", lambda mode=None: (lambda q, k=5: []))
+    monkeypatch.setattr(embeddings, "embed_query", lambda text: [[0.0, 0.0, 0.0, 0.0]])
+    monkeypatch.setattr(
+        pipeline,
+        "answer_question",
+        lambda q, k=5: {
+            "question": q,
+            "answer": "DMart operated 500 stores [1].",
+            "refused": False,
+            "uncited": False,
+            "sources": [
+                {
+                    "doc": "DMART Annual Report 2026.pdf",
+                    "page": 5,
+                    "chunk_id": "DMART::p5::c0",
+                    "score": 0.9,
+                    "rank": 1,
+                    "text": "DMart operated 500 stores.",
+                }
+            ],
+            "retrieved": [
+                {
+                    "doc": "DMART Annual Report 2026.pdf",
+                    "page": 5,
+                    "chunk_id": "DMART::p5::c0",
+                    "score": 0.9,
+                    "rank": 1,
+                    "text": "DMart operated 500 stores.",
+                }
+            ],
+            "retrieved_chunk_ids": ["DMART::p5::c0"],
+            "retrieval_mode": "hybrid",
+            "latency_ms": {"retrieval": 40.0, "llm": 120.0, "total": 160.0},
+        },
+    )
+
+    st.cache_resource.clear()
+    st.cache_data.clear()
+    app_path = config.PROJECT_ROOT / "app" / "streamlit_app.py"
+    at = AppTest.from_file(str(app_path))
+    at.run(timeout=10)
+    assert not at.exception
+    assert ui_helpers.PALETTES["dark"]["background"] in at.markdown[0].value
+
+    at.chat_input[0].set_value("How many stores does DMart operate?").run(timeout=10)
+    assert not at.exception
+    assert len(at.session_state["history"]) == 1
+
+    # Switch to Light mode: CSS switches to #F6F7FB and conversation history stays intact.
+    at.segmented_control(key="theme").set_value("Light").run(timeout=10)
+    assert not at.exception
+    assert len(at.session_state["history"]) == 1
+    assert ui_helpers.PALETTES["light"]["background"] in at.markdown[0].value
+    assert any("DMart operated 500 stores [1]." in str(m.value) for m in at.markdown)
+
+    # Switch back to Dark mode: #0B0F1A restored and history still intact.
+    at.segmented_control(key="theme").set_value("Dark").run(timeout=10)
+    assert not at.exception
+    assert len(at.session_state["history"]) == 1
+    assert ui_helpers.PALETTES["dark"]["background"] in at.markdown[0].value
+    assert any("DMart operated 500 stores [1]." in str(m.value) for m in at.markdown)
+
+
+@pytest.mark.parametrize("theme_choice", ["Dark", "Light"])
+def test_app_xss_sanitization_citation_match_sample_click_and_validation(
+    theme_choice: str,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     index_dir = tmp_path / "index"
     _setup_fake_index(index_dir)
@@ -229,7 +324,7 @@ def test_app_xss_sanitization_citation_match_sample_click_and_validation(
             "retrieved": [xss_chunk],
             "retrieved_chunk_ids": ["DMART::p5::c0"],
             "retrieval_mode": "hybrid",
-            "latency_ms": {"retrieval": 10.0, "llm": 100.0, "total": 110.0},
+            "latency_ms": {"retrieval": 50.0, "llm": 910.0, "total": 960.0},
         }
 
     monkeypatch.setattr(pipeline, "answer_question", fake_answer)
@@ -241,32 +336,42 @@ def test_app_xss_sanitization_citation_match_sample_click_and_validation(
     at.run(timeout=10)
     assert not at.exception
 
+    if theme_choice == "Light":
+        at.segmented_control(key="theme").set_value("Light").run(timeout=10)
+        assert not at.exception
+
     # 1. Sample-question click runs the normal flow.
     at.button(key="sample_0").click().run(timeout=10)
     assert not at.exception
     assert calls == [ui_helpers.SAMPLE_QUESTIONS[0]]
 
-    # Answer rendered with escaped HTML, intact [1], and stripped evil.example links/images.
     md_values = [str(m.value) for m in at.markdown]
     text_values = [str(t.value) for t in at.text]
+    caption_values = [str(c.value) for c in at.caption]
     assert any("Total &lt;b&gt;500&lt;/b&gt; stores [1]" in m for m in md_values)
-    assert any("DMART Annual Report 2026.pdf, PDF page 5" in exp.label for exp in at.expander)
+    assert any("Show passage" in exp.label for exp in at.expander)
+    assert any("DMART Annual Report 2026.pdf, PDF page 5" in c for c in caption_values)
 
     # Chunk script/img payload appears ONLY as plain text (st.text), never in markdown/HTML.
     assert any("<script>alert(1)</script><img src=x onerror=alert(1)>" in t for t in text_values)
     assert all("<script>alert(1)</script>" not in m for m in md_values)
 
-    # No rendered element contains evil.example or the fake API key.
+    # Process strip renders from real metrics.
+    assert any("1 Searched all reports (0.05 s)" in m for m in md_values)
+    assert any("2 Picked the top 1 passage" in m for m in md_values)
+
+    # No rendered element contains evil.example, stray "[?]", or the fake API key.
     all_rendered = " ".join(
         md_values
         + text_values
-        + [str(c.value) for c in at.caption]
+        + caption_values
         + [str(m.value) for m in at.sidebar.markdown]
         + [str(t.value) for t in at.sidebar.text]
         + [exp.label for exp in at.expander]
     )
     assert "evil.example" not in all_rendered
     assert "FAKE-KEY-123" not in all_rendered
+    assert "[?]" not in all_rendered
 
     # Citation badge number matches [1] in the answer.
     assert any("dm-cite-badge" in m and "[1]" in m for m in md_values)

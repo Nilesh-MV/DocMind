@@ -162,7 +162,7 @@ def test_streamlit_app_smoke_with_fakes(
     assert not at.exception
     assert warmup_queries == ["warmup"]
     assert any(
-        "Tip: name the company." in cap.value
+        "Tip: name the company" in cap.value
         for cap in at.caption
     )
 
@@ -174,11 +174,14 @@ def test_streamlit_app_smoke_with_fakes(
     assert any("Answered with sources" in text for text in md_texts)
 
     expander_labels = [exp.label for exp in at.expander]
-    assert any("DMART Annual Report 2026.pdf, PDF page 5" in label for label in expander_labels)
+    caption_texts = [str(cap.value) for cap in at.caption]
+    assert any("Show passage" in label for label in expander_labels)
+    assert any("DMART Annual Report 2026.pdf, PDF page 5" in text for text in caption_texts)
     # Ensure the fake key never renders in any visible element.
     rendered_text = " ".join(
         [str(e.value) for e in at.markdown]
         + [str(e.value) for e in at.text]
+        + caption_texts
         + [str(e.value) for e in at.sidebar.markdown]
     )
     assert "FAKE-KEY-123" not in rendered_text

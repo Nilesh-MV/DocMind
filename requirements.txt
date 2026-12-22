@@ -8,4 +8,4 @@ rank-bm25
 fastapi
 uvicorn
 httpx
-streamlit
+streamlit==1.68.0

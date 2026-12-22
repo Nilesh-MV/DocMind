@@ -1,4 +1,4 @@
-"""Pure UI formatting, validation, sanitization, and palette helpers (no Streamlit imports)."""
+"""Pure UI formatting, validation, sanitization, and theme palette helpers."""
 
 from pathlib import Path
 import re
@@ -9,28 +9,50 @@ import httpx2
 
 from docmind import generate
 
-PALETTE: dict[str, str] = {
-    "background": "#0B0F1A",
-    "surface": "#111827",
-    "surface_2": "#182036",
-    "border": "#263049",
-    "text": "#E8ECF6",
-    "muted": "#9AA3BC",
-    "accent_start": "#6366F1",
-    "accent_end": "#22D3EE",
-    "success": "#34D399",
-    "info": "#60A5FA",
-    "warning": "#FBBF24",
-    "error": "#F87171",
-    "dmart": "#2DD4BF",
-    "nykaa": "#F472B6",
-    "trent": "#C084FC",
+PALETTES: dict[str, dict[str, str]] = {
+    "dark": {
+        "background": "#0B0F1A",
+        "surface": "#111827",
+        "surface_2": "#182036",
+        "border": "#263049",
+        "text": "#E8ECF6",
+        "muted": "#9AA3BC",
+        "accent_start": "#6366F1",
+        "accent_end": "#22D3EE",
+        "success": "#34D399",
+        "info": "#60A5FA",
+        "warning": "#FBBF24",
+        "error": "#F87171",
+        "dmart": "#2DD4BF",
+        "nykaa": "#F472B6",
+        "trent": "#C084FC",
+    },
+    "light": {
+        "background": "#F6F7FB",
+        "surface": "#FFFFFF",
+        "surface_2": "#EEF1F8",
+        "border": "#D8DEEC",
+        "text": "#141A2E",
+        "muted": "#5B6480",
+        "accent_start": "#4F46E5",
+        "accent_end": "#0E7490",
+        "success": "#047857",
+        "info": "#1D4ED8",
+        "warning": "#92400E",
+        "error": "#B91C1C",
+        "dmart": "#0F9488",
+        "nykaa": "#DB2777",
+        "trent": "#7C3AED",
+    },
 }
 
-COMPANY_DOTS: dict[str, tuple[str, str]] = {
-    "DMART": ("DMart", PALETTE["dmart"]),
-    "NYKAA": ("Nykaa", PALETTE["nykaa"]),
-    "TRENT": ("Trent", PALETTE["trent"]),
+# Backwards-compatible alias pointing to the default dark palette.
+PALETTE: dict[str, str] = PALETTES["dark"]
+
+COMPANY_NAMES: dict[str, str] = {
+    "DMART": "DMart",
+    "NYKAA": "Nykaa",
+    "TRENT": "Trent",
 }
 
 SAMPLE_QUESTIONS: list[str] = [
@@ -40,11 +62,23 @@ SAMPLE_QUESTIONS: list[str] = [
     "What is the CEO's favourite colour?",
 ]
 
+SAMPLE_GROUPS: tuple[str, ...] = ("Numbers", "Names and dates", "Not in the reports")
+
 SAMPLE_QUESTIONS_META: list[dict[str, str]] = [
-    {"question": SAMPLE_QUESTIONS[0], "label": "Count"},
-    {"question": SAMPLE_QUESTIONS[1], "label": "Table number"},
-    {"question": SAMPLE_QUESTIONS[2], "label": "Name"},
-    {"question": SAMPLE_QUESTIONS[3], "label": "Should be refused"},
+    {"question": SAMPLE_QUESTIONS[0], "label": "Count", "group": "Numbers"},
+    {"question": SAMPLE_QUESTIONS[1], "label": "Table number", "group": "Numbers"},
+    {"question": SAMPLE_QUESTIONS[2], "label": "Name", "group": "Names and dates"},
+    {
+        "question": "When is DMart's 26th Annual General Meeting scheduled?",
+        "label": "Date",
+        "group": "Names and dates",
+    },
+    {"question": SAMPLE_QUESTIONS[3], "label": "Should be refused", "group": "Not in the reports"},
+    {
+        "question": "What was Flipkart's GMV in FY2026?",
+        "label": "Should be refused",
+        "group": "Not in the reports",
+    },
 ]
 
 # from eval/results/20261219-173926 graded run, update after any re-evaluation
@@ -88,11 +122,49 @@ def citation_numbers(result: dict) -> dict[str, int]:
     return mapping
 
 
-def company_dot_info(doc: str) -> tuple[str, str]:
-    """Return (short_name, hex_color) strictly from the fixed company allowlist."""
+def company_dot_info(doc: str, theme: str = "dark") -> tuple[str, str]:
+    """Return (short_name, hex_color) from the fixed company allowlist for the active theme."""
+    palette = PALETTES.get(theme.lower(), PALETTES["dark"])
     stem = Path(doc).stem
     first_word = stem.split()[0].upper() if stem.split() else ""
-    return COMPANY_DOTS.get(first_word, ("Report", PALETTE["muted"]))
+    short_name = COMPANY_NAMES.get(first_word, "Report")
+    dot_color = palette.get(first_word.lower(), palette["muted"])
+    return short_name, dot_color
+
+
+def format_report_name(doc: str) -> str:
+    """Format a PDF filename as '<Company name> <rest of stem>' without the .pdf suffix."""
+    stem = Path(doc).stem
+    parts = stem.split(None, 1)
+    if not parts:
+        return stem or doc
+    if parts[0].upper() in COMPANY_NAMES:
+        short_name, _ = company_dot_info(doc)
+        return f"{short_name} {parts[1]}" if len(parts) > 1 else short_name
+    return stem
+
+
+def format_process_steps(result: dict) -> list[str]:
+    """Build the 3-step 'How this answer was made' labels strictly from real result metrics."""
+    lat = result.get("latency_ms") or {}
+    search_s = float(lat.get("retrieval", 0.0)) / 1000.0
+    llm_s = float(lat.get("llm", 0.0)) / 1000.0
+    n_retrieved = len(result.get("retrieved") or [])
+    passage_word = "passage" if n_retrieved == 1 else "passages"
+
+    state = answer_state(result)
+    if state == "refused":
+        step_3 = f"3 Refused without guessing ({llm_s:.2f} s)"
+    elif state == "uncited":
+        step_3 = f"3 Wrote an uncited answer ({llm_s:.2f} s)"
+    else:
+        step_3 = f"3 Wrote an answer with citations ({llm_s:.2f} s)"
+
+    return [
+        f"1 Searched all reports ({search_s:.2f} s)",
+        f"2 Picked the top {n_retrieved} {passage_word}",
+        step_3,
+    ]
 
 
 def format_refused_notice() -> str:

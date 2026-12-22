@@ -32,16 +32,19 @@ def _get_library_summary(index_dir_str: str) -> list[dict]:
     return status.library_summary(index_dir_str)
 
 
-def _render_header(library: list[dict]) -> None:
-    """Render the DocMind hero header using real data badges from library_summary and config."""
+def _queue_sample_question(sample_text: str) -> None:
+    """Queue a sample question before widgets render so empty state clears cleanly."""
+    if not st.session_state.get("is_processing", False):
+        st.session_state["pending_question"] = sample_text
+
+
+def _render_header(library: list[dict], theme: str) -> None:
+    """Render the compact DocMind hero header using real data badges."""
     badges: list[tuple[str, str]] = []
-    seen_companies: set[str] = set()
     for item in library:
         key = item.get("company_key", "")
-        short_name, _ = ui_helpers.company_dot_info(item["doc"])
-        if key not in seen_companies:
-            seen_companies.add(key)
-            badges.append((key, short_name))
+        short_name, _ = ui_helpers.company_dot_info(item["doc"], theme=theme)
+        badges.append((key, f"{short_name} · {item['n_pages']} pages"))
     badges.append(("", f"{config.RETRIEVAL_MODE} search"))
     badges.append(("", "cited answers"))
 
@@ -56,26 +59,25 @@ def _render_header(library: list[dict]) -> None:
     )
 
 
-def _render_sidebar(library: list[dict]) -> None:
-    """Render Library & status cards, reliability summary, caveats, and clear action."""
+def _render_sidebar(library: list[dict], theme: str) -> None:
+    """Render document library cards, reliability, status, caveats, and clear action."""
     index_ready, n_chunks, built_at = status.index_status()
     key_ok, llm_model = status.llm_status()
+    total_chunks = sum(item["n_chunks"] for item in library)
 
     with st.sidebar:
         st.header("Library & status")
 
         if library:
             for item in library:
-                short_name, _ = ui_helpers.company_dot_info(item["doc"])
-                with st.container(border=True):
-                    components.render_ui_card(
-                        "citation_badge",
-                        title=short_name,
-                        company_key=item.get("company_key", ""),
-                        cite_num=None,
-                    )
-                    st.text(item["name"])
-                    st.caption(f"{item['n_pages']} pages | {item['n_chunks']} chunks")
+                share_pct = round(100 * item["n_chunks"] / total_chunks) if total_chunks > 0 else 0
+                components.render_ui_card(
+                    "library_row",
+                    title=ui_helpers.format_report_name(item["doc"]),
+                    body=f"{item['n_pages']:,} pages | {item['n_chunks']:,} chunks",
+                    company_key=item.get("company_key", ""),
+                    share_pct=share_pct,
+                )
         else:
             st.caption("No indexed reports found yet.")
 
@@ -85,18 +87,27 @@ def _render_sidebar(library: list[dict]) -> None:
             body=str(ui_helpers.EVAL_SUMMARY["text"]),
         )
 
-        with st.container(border=True):
-            st.caption(f"Index ready: {'Yes' if index_ready else 'No'}" + (f" ({n_chunks} chunks)" if index_ready else ""))
-            if index_ready and built_at:
-                st.caption(f"Built at: {built_at}")
-            st.caption(f"Retrieval mode: {config.RETRIEVAL_MODE}")
-            st.caption(f"LLM model: {llm_model or 'Not configured'}")
-            st.caption(f"API key: configured -> {'yes' if key_ok else 'no'}")
+        status_badges: list[tuple[str, str]] = [
+            (
+                "",
+                f"Index: {n_chunks:,} chunks"
+                if index_ready and n_chunks is not None
+                else ("Index: ready" if index_ready else "Index: not ready"),
+            ),
+            ("", f"Search: {config.RETRIEVAL_MODE}"),
+            ("", f"Model: {llm_model or 'Not configured'}"),
+            ("", f"Key: {'yes' if key_ok else 'no'}"),
+        ]
+        if index_ready and built_at:
+            status_badges.append(("", f"Built: {built_at[:10]}"))
 
-        st.info(
-            "Answers can be wrong, especially numbers in tables. Always open the cited "
-            "PDF page. Page numbers are PDF page numbers, not the numbers printed on the page."
-        )
+        with st.container(border=True):
+            components.render_ui_card("status_chips", badges=status_badges)
+            st.caption(
+                "Answers can be wrong, especially numbers in tables. Always open the cited "
+                "PDF page. Page numbers are PDF page numbers, not the numbers printed on the page."
+            )
+
         st.caption(
             "Questions and retrieved passages are sent to Google's Gemini API. "
             "This page does not save them."
@@ -112,7 +123,34 @@ def _render_sidebar(library: list[dict]) -> None:
         )
 
 
-def _render_assistant_turn(turn: dict) -> None:
+def _render_example_questions(disabled: bool = False) -> None:
+    """Render the balanced 3-column x 2-row sample question grid with single-border cards."""
+    with st.container():
+        cols = st.columns(len(ui_helpers.SAMPLE_GROUPS))
+        grouped = {
+            group: [item for item in ui_helpers.SAMPLE_QUESTIONS_META if item["group"] == group]
+            for group in ui_helpers.SAMPLE_GROUPS
+        }
+        sample_idx = 0
+        for col, group_name in zip(cols, ui_helpers.SAMPLE_GROUPS):
+            with col:
+                st.markdown(f"###### {group_name}")
+                for item in grouped[group_name]:
+                    with st.container(key=f"sample_card_{sample_idx}"):
+                        st.caption(item["label"])
+                        st.button(
+                            item["question"],
+                            key=f"sample_{sample_idx}",
+                            on_click=_queue_sample_question,
+                            args=(item["question"],),
+                            disabled=disabled,
+                            use_container_width=True,
+                        )
+                    sample_idx += 1
+        st.caption("Each question is answered on its own; follow-up questions are not remembered.")
+
+
+def _render_assistant_turn(turn: dict, theme: str) -> None:
     """Render one assistant chat card for either a pipeline result or a safe error."""
     if "error" in turn:
         title, message, retry_s = turn["error"]
@@ -135,13 +173,14 @@ def _render_assistant_turn(turn: dict) -> None:
         if state == "uncited":
             st.warning("This answer has no citation. Treat it with caution.")
 
+    turn_id = turn.get("id", "0")
     sources = result.get("sources") or []
     cite_map = ui_helpers.citation_numbers(result)
     if sources:
-        st.subheader("Sources")
+        st.markdown("###### Verify in the report")
         cols = st.columns(min(len(sources), 2))
         for idx, src in enumerate(sources):
-            short_name, _ = ui_helpers.company_dot_info(src["doc"])
+            short_name, _ = ui_helpers.company_dot_info(src["doc"], theme=theme)
             company_key = src.get("doc", "").split()[0].upper() if src.get("doc") else ""
             cite_num = cite_map.get(src.get("chunk_id"))
             with cols[idx % len(cols)]:
@@ -152,18 +191,26 @@ def _render_assistant_turn(turn: dict) -> None:
                         cite_num=cite_num,
                         company_key=company_key,
                     )
-                    with st.expander(ui_helpers.format_source_label(src)):
+                    st.caption(ui_helpers.format_source_label(src))
+                    with st.expander("Show passage", key=f"src_{turn_id}_{idx}"):
                         st.text(src["text"])
+
+    components.render_ui_card(
+        "process_strip",
+        steps=ui_helpers.format_process_steps(result),
+    )
 
     retrieved = result.get("retrieved") or []
     if retrieved:
         cited_ids = {s.get("chunk_id") for s in sources if s.get("chunk_id")}
-        with st.expander("What the AI saw"):
+        with st.expander("What the AI saw", key=f"saw_{turn_id}"):
             for idx, chunk in enumerate(retrieved, start=1):
                 rank = chunk.get("rank", idx)
                 cid = chunk.get("chunk_id")
                 tag = f" [Cited {cite_map[cid]}]" if cid in cited_ids and cid in cite_map else ""
-                st.caption(f"Rank {rank}{tag} — {ui_helpers.format_source_label(chunk)}")
+                score = chunk.get("score")
+                score_part = f" · score {float(score):.3f}" if score is not None else ""
+                st.caption(f"Rank {rank}{tag}{score_part} — {ui_helpers.format_source_label(chunk)}")
                 st.text(chunk["text"])
 
     lat = result["latency_ms"]
@@ -174,8 +221,8 @@ def _render_assistant_turn(turn: dict) -> None:
     )
 
 
-def _submit_question(raw_question: str) -> None:
-    """Validate, enforce session cap, call pipeline safely, and append to session history."""
+def _process_and_render_new_turn(raw_question: str, active_theme: str) -> None:
+    """Validate, execute an independent query below prior turns, and render its card."""
     cleaned = raw_question.strip()
     if len(cleaned) < 3 or len(cleaned) > config.MAX_QUESTION_CHARS:
         st.warning(
@@ -187,64 +234,86 @@ def _submit_question(raw_question: str) -> None:
         st.warning("Session limit of 20 questions reached. Reload the page to start a new session.")
         return
 
-    try:
-        with st.spinner("Searching the three reports and writing an answer..."):
-            result = pipeline.answer_question(cleaned, k=config.TOP_K)
-        st.session_state["query_count"] += 1
-        st.session_state["history"] = (
-            st.session_state["history"] + [{"question": cleaned, "result": result}]
-        )[-10:]
-    except Exception as exc:
-        err_tuple = ui_helpers.friendly_error(exc)
-        st.session_state["history"] = (
-            st.session_state["history"] + [{"question": cleaned, "error": err_tuple}]
-        )[-10:]
+    turn_id = st.session_state["turn_seq"]
+    st.session_state["turn_seq"] = turn_id + 1
+    st.session_state["is_processing"] = True
+
+    with st.chat_message("user", avatar=":material/person:"):
+        st.text(cleaned)
+
+    with st.chat_message("assistant", avatar=":material/auto_awesome:"):
+        loading_slot = st.empty()
+        try:
+            with loading_slot.container():
+                components.render_loading_skeleton()
+            with st.spinner("Searching the three reports and writing an answer..."):
+                result = pipeline.answer_question(cleaned, k=config.TOP_K)
+            st.session_state["query_count"] += 1
+            turn = {"id": turn_id, "question": cleaned, "result": result}
+            st.session_state["history"] = (st.session_state["history"] + [turn])[-10:]
+        except Exception as exc:
+            err_tuple = ui_helpers.friendly_error(exc)
+            turn = {"id": turn_id, "question": cleaned, "error": err_tuple}
+            st.session_state["history"] = (st.session_state["history"] + [turn])[-10:]
+        finally:
+            st.session_state["is_processing"] = False
+
+        loading_slot.empty()
+        with loading_slot.container():
+            _render_assistant_turn(turn, active_theme)
+        components.scroll_to_latest_answer(turn_id)
 
 
 def main() -> None:
-    components.inject_css()
-
     st.session_state.setdefault("history", [])
     st.session_state.setdefault("query_count", 0)
+    st.session_state.setdefault("turn_seq", 0)
+    st.session_state.setdefault("is_processing", False)
+
+    with st.sidebar:
+        selected_theme = st.segmented_control(
+            "Theme",
+            ["Dark", "Light"],
+            default="Dark",
+            key="theme",
+        )
+    active_theme = (selected_theme or "Dark").lower()
+    components.inject_css(active_theme)
 
     library = _get_library_summary(str(config.INDEX_DIR))
-    _render_sidebar(library)
+    _render_sidebar(library, active_theme)
     _warm_search()
-    _render_header(library)
+    _render_header(library, active_theme)
 
-    clicked_sample: str | None = None
-    if not st.session_state["history"]:
-        st.subheader("Try a sample question")
-        cols = st.columns(2)
-        for idx, item in enumerate(ui_helpers.SAMPLE_QUESTIONS_META):
-            with cols[idx % 2]:
-                with st.container(border=True):
-                    st.caption(item["label"])
-                    if st.button(
-                        item["question"],
-                        key=f"sample_{idx}",
-                        use_container_width=True,
-                    ):
-                        clicked_sample = item["question"]
+    pending_question = st.session_state.pop("pending_question", None)
+    is_busy = bool(st.session_state["is_processing"])
 
-    st.caption(
-        "Tip: name the company. Each question is answered on its own; "
-        "follow-up questions are not remembered."
-    )
     chat_prompt = st.chat_input(
         "Ask about DMart, Nykaa or Trent...",
         max_chars=config.MAX_QUESTION_CHARS,
+        disabled=is_busy,
     )
+    incoming_question = None if is_busy else (pending_question or chat_prompt)
 
-    submitted = clicked_sample or chat_prompt
-    if submitted is not None:
-        _submit_question(submitted)
+    # Show the open sample grid only before the first question; afterwards collapse it.
+    if not st.session_state["history"] and incoming_question is None:
+        _render_example_questions(disabled=is_busy)
+    else:
+        with st.expander("Try another question", expanded=False):
+            _render_example_questions(disabled=is_busy)
 
-    for turn in st.session_state["history"][-10:]:
-        with st.chat_message("user"):
-            st.text(turn["question"])
-        with st.chat_message("assistant"):
-            _render_assistant_turn(turn)
+    conversation_area = st.container()
+    with conversation_area:
+        for turn in st.session_state["history"][-10:]:
+            with st.chat_message("user", avatar=":material/person:"):
+                st.text(turn["question"])
+            with st.chat_message("assistant", avatar=":material/auto_awesome:"):
+                _render_assistant_turn(turn, active_theme)
+
+        if incoming_question is not None:
+            _process_and_render_new_turn(incoming_question, active_theme)
+
+    st.caption("Tip: name the company for the best results.")
 
 
 if __name__ == "__main__":

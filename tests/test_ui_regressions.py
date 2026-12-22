@@ -602,3 +602,165 @@ def test_step15d_ui_polish_empty_state_expander_library_and_samples(
     assert not at.exception
     assert len(at.chat_message) == 4
     assert "What was Flipkart's GMV in FY2026?" in str(at.chat_message[2].text[0].value)
+
+
+def test_step15e_light_mode_borders_shadows_avatars_and_bottom_bar(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _setup_fake_app_env(tmp_path, monkeypatch)
+    monkeypatch.setattr(
+        pipeline,
+        "answer_question",
+        lambda q, k=5: _make_result(q, f"Ans::{q} [1].", n_sources=1),
+    )
+    assert ui_helpers.PALETTES["light"]["border"] == "#B8C1D9"
+    assert ui_helpers.PALETTES["light"]["border_strong"] == "#9AA5C4"
+
+    at = _new_app()
+    at.segmented_control(key="theme").set_value("Light").run(timeout=10)
+    assert not at.exception
+
+    injected_css = str(at.markdown[0].value)
+    assert "--border: #B8C1D9;" in injected_css
+    assert "--border-strong: #9AA5C4;" in injected_css
+    assert "0 1px 2px rgba(20, 26, 46, 0.08)" in injected_css
+    assert "--avatar-bg: #E5E9F2;" in injected_css
+    assert "--avatar-fg: #141A2E;" in injected_css
+    assert "--expander-bg: #f1f5f9;" in injected_css
+    assert "--expander-border: #cbd5e1;" in injected_css
+    assert "--expander-text: #0f172a;" in injected_css
+    assert "--sample-card-bg: #ffffff;" in injected_css
+    assert "--sample-card-border: #e2e8f0;" in injected_css
+    assert "--sample-label-text: #475569;" in injected_css
+    assert "--sample-question-text: #1e293b;" in injected_css
+    assert "--chip-border: #cbd5e1;" in injected_css
+    assert "--chip-text: #1e293b;" in injected_css
+    assert "--input-border: #cbd5e1;" in injected_css
+    assert "--input-text: #1e293b;" in injected_css
+    assert '[data-testid="stBottom"]' in injected_css
+    assert '[data-testid="stBottomBlockContainer"]' in injected_css
+    assert '[data-testid="stChatMessageAvatarCustom"]' in injected_css
+    assert '[data-testid="stExpander"] summary' in injected_css
+    assert "padding-bottom: 120px !important;" in injected_css
+
+    # Switching back to Dark mode restores Dark palette CSS variables cleanly.
+    at.segmented_control(key="theme").set_value("Dark").run(timeout=10)
+    assert not at.exception
+    dark_css = str(at.markdown[0].value)
+    assert "--bg: #0B0F1A;" in dark_css
+    assert "--expander-bg: #182036;" in dark_css
+    assert "--expander-text: #E8ECF6;" in dark_css
+    assert "--avatar-bg: #1E293B;" in dark_css
+    assert "--avatar-fg: #FFFFFF;" in dark_css
+
+
+def test_step15e_main_safety_net_logs_and_hides_secrets_in_apptest(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    _setup_fake_app_env(tmp_path, monkeypatch)
+    monkeypatch.delenv("DOCMIND_DEBUG", raising=False)
+    monkeypatch.setattr(
+        ui_helpers,
+        "format_report_name",
+        lambda doc: (_ for _ in ()).throw(RuntimeError("secret /Users/x/path FAKE-KEY-123")),
+    )
+
+    with caplog.at_level("ERROR"):
+        at = _new_app()
+
+    assert not at.exception
+    errors = [str(e.value) for e in at.error] + [str(e.value) for e in at.sidebar.error]
+    assert errors == ["Something went wrong. Reload the page."]
+    rendered = _rendered_all(at)
+    assert "secret" not in rendered
+    assert "/Users/x/path" not in rendered
+    assert "FAKE-KEY-123" not in rendered
+    assert "RuntimeError" not in rendered
+    assert "Traceback" not in rendered
+    assert "Unhandled error in DocMind Streamlit app" in caplog.text
+    assert "secret /Users/x/path FAKE-KEY-123" in caplog.text
+
+
+def test_step15e_main_safety_net_reraises_when_docmind_debug_is_1(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import importlib
+    import sys
+
+    _setup_fake_app_env(tmp_path, monkeypatch)
+    monkeypatch.setenv("DOCMIND_DEBUG", "1")
+    monkeypatch.setattr(
+        ui_helpers,
+        "format_report_name",
+        lambda doc: (_ for _ in ()).throw(RuntimeError("secret /Users/x/path FAKE-KEY-123")),
+    )
+
+    st.cache_resource.clear()
+    st.cache_data.clear()
+    app_path = config.PROJECT_ROOT / "app" / "streamlit_app.py"
+    at = AppTest.from_file(str(app_path))
+    at.run(timeout=10)
+    assert len(at.exception) >= 1
+    assert at.error == []
+    assert at.sidebar.error == []
+
+    # Also verify directly that main() re-raises the original RuntimeError when DOCMIND_DEBUG=1.
+    app_dir = str(config.PROJECT_ROOT / "app")
+    if app_dir not in sys.path:
+        sys.path.insert(0, app_dir)
+    streamlit_app = importlib.import_module("streamlit_app")
+    monkeypatch.setattr(
+        streamlit_app,
+        "_run_app",
+        lambda: (_ for _ in ()).throw(RuntimeError("secret /Users/x/path FAKE-KEY-123")),
+    )
+    with pytest.raises(RuntimeError, match="secret /Users/x/path FAKE-KEY-123"):
+        streamlit_app.main()
+
+
+def test_step15e_main_safety_net_passes_through_control_flow_exceptions(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import importlib
+    import sys
+    from streamlit.runtime.scriptrunner_utils.exceptions import (
+        RerunData,
+        RerunException,
+        StopException,
+    )
+
+    _setup_fake_app_env(tmp_path, monkeypatch)
+    monkeypatch.delenv("DOCMIND_DEBUG", raising=False)
+
+    # st.stop() inside AppTest must stop script execution cleanly without showing generic error.
+    monkeypatch.setattr(
+        ui_helpers,
+        "format_report_name",
+        lambda doc: st.stop(),
+    )
+    at = _new_app()
+    assert not at.exception
+    assert at.error == []
+    assert at.sidebar.error == []
+
+    # Direct verification that RerunException and StopException propagate from main() unmodified.
+    app_dir = str(config.PROJECT_ROOT / "app")
+    if app_dir not in sys.path:
+        sys.path.insert(0, app_dir)
+    streamlit_app = importlib.import_module("streamlit_app")
+
+    monkeypatch.setattr(
+        streamlit_app,
+        "_run_app",
+        lambda: (_ for _ in ()).throw(RerunException(RerunData())),
+    )
+    with pytest.raises(RerunException):
+        streamlit_app.main()
+
+    monkeypatch.setattr(
+        streamlit_app,
+        "_run_app",
+        lambda: (_ for _ in ()).throw(StopException()),
+    )
+    with pytest.raises(StopException):
+        streamlit_app.main()

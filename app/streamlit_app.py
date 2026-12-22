@@ -1,9 +1,18 @@
 """Streamlit UI calling the DocMind RAG pipeline directly in-process."""
 
+import logging
+import os
 from pathlib import Path
 import sys
 
 import streamlit as st
+from streamlit.runtime.scriptrunner_utils.exceptions import (
+    RerunException,
+    ScriptControlException,
+    StopException,
+)
+
+logger = logging.getLogger(__name__)
 
 _APP_DIR = str(Path(__file__).resolve().parent)
 if _APP_DIR not in sys.path:
@@ -264,7 +273,8 @@ def _process_and_render_new_turn(raw_question: str, active_theme: str) -> None:
         components.scroll_to_latest_answer(turn_id)
 
 
-def main() -> None:
+def _run_app() -> None:
+    """Render the sidebar, hero header, sample selector, and chat flow."""
     st.session_state.setdefault("history", [])
     st.session_state.setdefault("query_count", 0)
     st.session_state.setdefault("turn_seq", 0)
@@ -314,6 +324,19 @@ def main() -> None:
             _process_and_render_new_turn(incoming_question, active_theme)
 
     st.caption("Tip: name the company for the best results.")
+
+
+def main() -> None:
+    """Run the Streamlit UI inside an error boundary unless DOCMIND_DEBUG=1."""
+    try:
+        _run_app()
+    except (ScriptControlException, RerunException, StopException):
+        raise
+    except Exception:
+        logger.exception("Unhandled error in DocMind Streamlit app")
+        if os.environ.get("DOCMIND_DEBUG") == "1":
+            raise
+        st.error("Something went wrong. Reload the page.")
 
 
 if __name__ == "__main__":

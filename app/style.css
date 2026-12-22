@@ -42,13 +42,20 @@ body,
   color: var(--text) !important;
 }
 
-/* Fixed bottom wrapper: solid backdrop + bottom clearance so answers are never covered */
-[data-testid="stBottom"],
-[data-testid="stBottomBlockContainer"] {
-  background: linear-gradient(to bottom, transparent, var(--bg) 24%) !important;
+/* Fixed bottom wrapper: fade cleanly into --bg with zero dark band in Light mode */
+[data-testid="stBottom"] {
+  background: linear-gradient(to bottom, transparent, var(--bg) 28%) !important;
   color: var(--text) !important;
-  padding-top: 0.65rem !important;
+  padding-top: 0.75rem !important;
   padding-bottom: 0.75rem !important;
+}
+
+[data-testid="stBottom"] > div,
+[data-testid="stBottomBlockContainer"],
+[data-testid="stBottomBlockContainer"] > div {
+  background: transparent !important;
+  background-color: transparent !important;
+  color: var(--text) !important;
 }
 
 .stMainBlockContainer,
@@ -158,13 +165,13 @@ summary:focus-visible,
   background: var(--surface) !important;
   border: 1px solid var(--border) !important;
   padding: 0.7rem 0.85rem !important;
-  box-shadow: 0 4px 16px var(--card-shadow);
+  box-shadow: var(--card-shadow-css);
 }
 
 /* Theme segmented control styling for crisp Dark and Light contrast */
 [data-testid="stButtonGroup"] {
   background: var(--surface-2) !important;
-  border: 1px solid var(--border) !important;
+  border: 1px solid var(--border-strong) !important;
   border-radius: 10px !important;
   padding: 2px !important;
 }
@@ -220,20 +227,29 @@ summary:focus-visible,
   border: 1px solid var(--border) !important;
   padding: 1rem 1.15rem !important;
   margin-bottom: 0.75rem !important;
-  box-shadow: 0 6px 20px var(--card-shadow);
+  box-shadow: var(--card-shadow-css);
 }
 
 [data-testid="stChatMessage"]:has([data-testid="stChatMessageAvatarUser"]) {
   background: var(--surface-2) !important;
   padding: 0.75rem 1.05rem !important;
-  box-shadow: none;
+  box-shadow: var(--card-shadow-css);
 }
 
 [data-testid="stChatMessageAvatarUser"],
-[data-testid="stChatMessageAvatarAssistant"] {
-  background: var(--tint-accent) !important;
-  border: 1px solid var(--border) !important;
-  color: var(--text) !important;
+[data-testid="stChatMessageAvatarAssistant"],
+[data-testid="stChatMessageAvatarCustom"] {
+  background: var(--avatar-bg) !important;
+  background-color: var(--avatar-bg) !important;
+  border: 1px solid var(--border-strong) !important;
+  color: var(--avatar-fg) !important;
+}
+
+[data-testid="stChatMessageAvatarUser"] *,
+[data-testid="stChatMessageAvatarAssistant"] *,
+[data-testid="stChatMessageAvatarCustom"] * {
+  color: var(--avatar-fg) !important;
+  fill: currentColor;
 }
 
 [data-testid="stChatMessage"] [data-testid="stMarkdownContainer"] p {
@@ -283,27 +299,59 @@ pre {
 }
 
 /* Expanders & Interactive Buttons */
-[data-testid="stExpander"],
-[data-testid="stExpander"] details {
+[data-testid="stExpander"] {
   background: var(--surface-2) !important;
-  border-color: var(--border) !important;
+  border: 1px solid var(--expander-border) !important;
   border-radius: 12px !important;
+  box-shadow: var(--card-shadow-css);
+  overflow: hidden;
 }
 
-[data-testid="stExpander"] {
-  border: 1px solid var(--border) !important;
+[data-testid="stExpander"] details {
+  background: var(--surface-2) !important;
+  border: none !important;
 }
 
 [data-testid="stExpander"] summary,
+[data-testid="stExpander"] details > summary {
+  background: var(--expander-bg) !important;
+  background-color: var(--expander-bg) !important;
+  color: var(--expander-text) !important;
+  border: none !important;
+  border-radius: 12px !important;
+}
+
+[data-testid="stExpander"] details[open] > summary {
+  border-bottom: 1px solid var(--expander-border) !important;
+  border-bottom-left-radius: 0 !important;
+  border-bottom-right-radius: 0 !important;
+}
+
+[data-testid="stExpander"] summary:hover,
+[data-testid="stExpander"] summary:focus,
+[data-testid="stExpander"] summary:focus-visible,
+[data-testid="stExpander"] summary:active,
+[data-testid="stExpander"] details > summary:hover,
+[data-testid="stExpander"] details > summary:focus,
+[data-testid="stExpander"] details > summary:focus-visible,
+[data-testid="stExpander"] details > summary:active {
+  background: var(--expander-hover-bg) !important;
+  background-color: var(--expander-hover-bg) !important;
+  color: var(--expander-text) !important;
+}
+
+[data-testid="stExpander"] summary *,
 [data-testid="stExpander"] summary p,
+[data-testid="stExpander"] summary span,
 [data-testid="stExpander"] summary svg {
-  color: var(--text) !important;
+  color: var(--expander-text) !important;
+  fill: currentColor;
 }
 
 [data-testid="stButton"] button {
   background: var(--surface-2) !important;
   color: var(--text) !important;
-  border: 1px solid var(--border) !important;
+  border: 1px solid var(--border-strong) !important;
   border-radius: 10px !important;
   padding: 0.45rem 0.7rem !important;
   text-align: left !important;
@@ -323,18 +371,26 @@ pre {
 }
 
 /* Chat input container, typed text, placeholder, border, and submit button */
-[data-testid="stChatInput"],
-[data-testid="stChatInput"] > div {
+[data-testid="stChatInput"] {
   background: var(--surface) !important;
-  border: 1px solid var(--border) !important;
+  background-color: var(--surface) !important;
+  border: 1px solid var(--input-border) !important;
   border-radius: 14px !important;
-  box-shadow: 0 6px 20px var(--card-shadow);
+  box-shadow: var(--card-shadow-css);
+}
+
+[data-testid="stChatInput"] > div,
+[data-testid="stChatInput"] > div > div {
+  background: var(--surface) !important;
+  background-color: var(--surface) !important;
+  border: none !important;
+  box-shadow: none !important;
 }
 
 [data-testid="stChatInput"] *,
 [data-testid="stChatInput"] textarea,
 [data-testid="stChatInputTextArea"] {
-  color: var(--text) !important;
+  color: var(--input-text) !important;
   caret-color: var(--accent-end) !important;
 }
 
@@ -364,7 +420,7 @@ pre {
   border-radius: 14px;
   padding: 1.05rem 1.35rem;
   margin-bottom: 1rem;
-  box-shadow: 0 8px 24px var(--card-shadow);
+  box-shadow: var(--card-shadow-css);
 }
 
 .dm-hero-title {
@@ -402,8 +458,8 @@ pre {
   padding: 0.24rem 0.65rem;
   border-radius: 999px;
   background: var(--surface);
-  border: 1px solid var(--border);
-  color: var(--text);
+  border: 1px solid var(--chip-border);
+  color: var(--chip-text);
   font-size: 0.82rem;
   font-variant-numeric: tabular-nums;
 }
@@ -502,8 +558,8 @@ pre {
 
 /* Sample question cards: single border and equal card heights */
 [class*="st-key-sample_card_"] {
-  background: var(--surface) !important;
-  border: 1px solid var(--border) !important;
+  background: var(--sample-card-bg) !important;
+  border: 1px solid var(--sample-card-border) !important;
   border-radius: 14px !important;
   padding: 0.75rem 0.9rem !important;
   min-height: 7.4rem;
@@ -511,12 +567,19 @@ pre {
   display: flex;
   flex-direction: column;
   justify-content: space-between;
-  box-shadow: 0 4px 16px var(--card-shadow);
+  box-shadow: var(--card-shadow-css);
   transition: border-color 160ms ease, box-shadow 160ms ease;
 }
 
 [class*="st-key-sample_card_"]:has(button:hover) {
   border-color: var(--accent-start) !important;
+}
+
+[class*="st-key-sample_card_"] [data-testid="stCaptionContainer"],
+[class*="st-key-sample_card_"] [data-testid="stCaptionContainer"] p,
+[data-testid="stExpander"] [data-testid="stMarkdownContainer"] h6,
+[data-testid="stExpander"] [data-testid="stCaptionContainer"] p {
+  color: var(--sample-label-text) !important;
 }
 
 [class*="st-key-sample_card_"] [data-testid="stButton"] button {
@@ -529,6 +592,11 @@ pre {
   min-height: 3.1rem;
   align-items: flex-start !important;
   justify-content: flex-start !important;
+  color: var(--sample-question-text) !important;
+}
+
+[class*="st-key-sample_card_"] [data-testid="stButton"] button p {
+  color: var(--sample-question-text) !important;
 }
 
 [class*="st-key-sample_card_"] [data-testid="stButton"] button:hover {
@@ -544,6 +612,7 @@ pre {
   border-radius: 12px;
   padding: 0.6rem 0.75rem;
   margin-bottom: 0.45rem;
+  box-shadow: var(--card-shadow-css);
 }
 
 .dm-lib-head {

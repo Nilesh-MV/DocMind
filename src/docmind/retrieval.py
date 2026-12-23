@@ -4,11 +4,10 @@ from collections import defaultdict
 import re
 from typing import Callable
 
+from docmind import config, embeddings, store  # store sets OpenMP thread limits before faiss
 import faiss
 import numpy as np
 from rank_bm25 import BM25Okapi
-
-from docmind import config, embeddings, store
 
 # Fixed stopword set so BM25 focuses on content terms rather than question glue words.
 STOPWORDS: frozenset[str] = frozenset(

@@ -116,10 +116,8 @@ The complete analysis is available in [`docs/limitations.md`](docs/limitations.m
 
 ### 1. Clone the Repository
 
-Replace the placeholder with your repository URL.
-
 ```bash
-git clone <your-repo-url>
+git clone https://github.com/Nilesh-MV/DocMind.git
 cd DocMind
 ```
 
@@ -232,6 +230,7 @@ DocMind/
 ├── .env.example
 ├── .gitignore
 ├── LICENSE
+├── pyproject.toml
 ├── README.md
 └── requirements.txt
 ```
@@ -241,9 +240,9 @@ DocMind/
 - **API access:** The API has no authentication. Keep it bound to `127.0.0.1` unless authentication and appropriate access controls have been implemented. Exposing it publicly can allow others to consume your API quota.
 - **Secret management:** API credentials belong in `.env`, which should be excluded from version control. Avoid logging secrets in errors or application output.
 - **Untrusted documents:** Retrieved document text is untrusted input. The prompt instructs the model to ignore embedded instructions, and the application sanitizes selected Markdown elements before display. These controls reduce risk but do not eliminate prompt injection or all unsafe content.
-- **One small script:** the Streamlit page includes a single fixed auto-scroll script. No question, answer or document text is ever inserted into it, and a test enforces that. Everything else is static CSS and plain Streamlit elements.
+- **No custom JavaScript:** the Streamlit UI uses only static CSS and native Streamlit widgets (no custom `<script>` tags or HTML iframes, enforced by tests). Earlier turns collapse into `Earlier questions (N)` so the newest answer stays visible at the bottom.
 - **External processing:** Questions and retrieved passages are sent to Google's Gemini API. Review the current provider's data-use and retention terms before processing sensitive documents, particularly when using a free-tier account.
-- **Apple Silicon compatibility:** The project uses `KMP_DUPLICATE_LIB_OK=TRUE` and limits FAISS to one thread as a workaround for potential OpenMP library conflicts between PyTorch and FAISS. This is a compatibility workaround, not a general guarantee against native-library crashes.
+- **Apple Silicon compatibility:** The project sets `KMP_DUPLICATE_LIB_OK=TRUE`, `OMP_NUM_THREADS=1`, and `faiss.omp_set_num_threads(1)` as a workaround for OpenMP library conflicts between PyTorch and FAISS. This is a compatibility workaround, not a general guarantee against native-library crashes.
 
 ## Data and License
 

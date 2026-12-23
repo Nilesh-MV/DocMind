@@ -4,6 +4,8 @@ DocMind is a document-grounded question-answering system for company annual repo
 
 ![DocMind answering a question in Dark mode](docs/images/answer-dark.png)
 
+![The same answer in Light mode](docs/images/answer-light.png)
+
 **At a glance:** on my 30-question test set DocMind gave 25 correct answers, 2 partly correct and 3 wrong, with no invented answers, and it refused all 7 questions the reports cannot answer. Numbers in tables are the weak spot (see Limitations).
 
 ## Key Features
@@ -239,6 +241,7 @@ DocMind/
 - **API access:** The API has no authentication. Keep it bound to `127.0.0.1` unless authentication and appropriate access controls have been implemented. Exposing it publicly can allow others to consume your API quota.
 - **Secret management:** API credentials belong in `.env`, which should be excluded from version control. Avoid logging secrets in errors or application output.
 - **Untrusted documents:** Retrieved document text is untrusted input. The prompt instructs the model to ignore embedded instructions, and the application sanitizes selected Markdown elements before display. These controls reduce risk but do not eliminate prompt injection or all unsafe content.
+- **One small script:** the Streamlit page includes a single fixed auto-scroll script. No question, answer or document text is ever inserted into it, and a test enforces that. Everything else is static CSS and plain Streamlit elements.
 - **External processing:** Questions and retrieved passages are sent to Google's Gemini API. Review the current provider's data-use and retention terms before processing sensitive documents, particularly when using a free-tier account.
 - **Apple Silicon compatibility:** The project uses `KMP_DUPLICATE_LIB_OK=TRUE` and limits FAISS to one thread as a workaround for potential OpenMP library conflicts between PyTorch and FAISS. This is a compatibility workaround, not a general guarantee against native-library crashes.
 

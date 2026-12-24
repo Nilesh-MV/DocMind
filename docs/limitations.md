@@ -76,3 +76,8 @@ Source: eval/results/20261216-174919 (answers graded by hand against the PDFs).
 - What: Every one of my 30 test questions says which company it is about (DMart, Nykaa or Trent).
 - Why: I wrote them that way so each answer is clear.
 - Effect: The "Company:" label helped a lot in my test (page hit@5 dropped from 18 to 13 without it). But real users may not name the company, so the real-world benefit may be smaller than this test shows.
+
+### 15. Some passages are longer than the search model can read
+- What: 54 of the 7,135 passages (0.8%) are longer than the embedding model's 256-token limit. Building the index prints a warning about it.
+- Why: The model ignores everything after its limit, so the meaning search sees only the first part of those passages.
+- Effect: The keyword search still sees the whole passage, and hybrid search uses both, so the impact is small. I did not change the model or the chunk size to remove the warning.
